@@ -2488,7 +2488,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "umtwallpaper"
+name = "umtdesk"
 version = "0.1.0"
 dependencies = [
  "eframe",

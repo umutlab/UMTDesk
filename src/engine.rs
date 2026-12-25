@@ -26,7 +26,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
-const WALLPAPER_CLASS: PCWSTR = w!("UMTwallpaperSurface");
+const WALLPAPER_CLASS: PCWSTR = w!("UMTDeskSurface");
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_DISPLAY_STATE: u32 = WM_APP + 2;
 const POLL_TIMER: usize = 1;
@@ -181,7 +181,7 @@ struct Engine {
 }
 
 pub fn run() -> Result<()> {
-    let Some(_lock) = InstanceLock::take(w!(r"Local\UMTwallpaperEngine")) else {
+    let Some(_lock) = InstanceLock::take(w!(r"Local\UMTDeskEngine")) else {
         platform::defer_to_running_engine();
         return Ok(());
     };
@@ -251,7 +251,7 @@ pub fn run() -> Result<()> {
         display_off: false,
         log: File::create(dir.join("engine.log")).ok(),
     };
-    engine.log(&format!("UMTwallpaper {} started", env!("CARGO_PKG_VERSION")));
+    engine.log(&format!("UMTDesk {} started", env!("CARGO_PKG_VERSION")));
     engine.tray(NIM_ADD, None);
     engine.sync();
 
@@ -526,7 +526,7 @@ impl Engine {
                 let id = PCWSTR(1 as *const u16);
                 data.hIcon = LoadIconW(Some(module.into()), id).unwrap_or_default();
             }
-            copy_wide(&mut data.szTip, "UMTwallpaper");
+            copy_wide(&mut data.szTip, "UMTDesk");
             if let Some(text) = error {
                 data.uFlags |= NIF_INFO;
                 data.dwInfoFlags = NIIF_WARNING;

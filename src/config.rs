@@ -86,6 +86,22 @@ impl Config {
         }
     }
 
+    /// Like `load`, but the first start takes over the settings of UMTwallpaper, whose
+    /// own file is only read.
+    pub fn load_or_import(dir: &Path, legacy: Option<&Path>) -> Self {
+        if dir.join("config.json").exists() {
+            return Self::load(dir);
+        }
+        let old = legacy.and_then(|l| read_limited(&l.join("config.json")).ok());
+        match old.and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok()) {
+            Some(config) => {
+                let _ = config.save(dir);
+                config
+            }
+            None => Self::default(),
+        }
+    }
+
     /// Writes to a sibling file first, so a crash cannot leave half a config.
     pub fn save(&self, dir: &Path) -> io::Result<()> {
         fs::create_dir_all(dir)?;
@@ -102,12 +118,20 @@ fn read_limited(file: &Path) -> io::Result<Vec<u8>> {
     fs::read(file)
 }
 
-/// `%APPDATA%\UMTwallpaper`, or `UMT_DATA_DIR` for tests and portable use.
+/// `%APPDATA%\UMTDesk`, or `UMT_DATA_DIR` for tests and portable use.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = env::var_os("UMT_DATA_DIR") {
         return dir.into();
     }
-    env::var_os("APPDATA").map_or_else(env::temp_dir, PathBuf::from).join("UMTwallpaper")
+    env::var_os("APPDATA").map_or_else(env::temp_dir, PathBuf::from).join("UMTDesk")
+}
+
+/// Where UMTwallpaper keeps its settings; `None` when a test folder is in use.
+pub fn legacy_dir() -> Option<PathBuf> {
+    if env::var_os("UMT_DATA_DIR").is_some() {
+        return None;
+    }
+    env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("UMTwallpaper"))
 }
 
 #[cfg(test)]
@@ -165,5 +189,33 @@ mod tests {
             c.remember(p.into());
         }
         assert_eq!(c.library, [PathBuf::from("a.mp4"), "b.mp4".into()]);
+    }
+
+    #[test]
+    fn imports_old_settings_once() {
+        let (new, old) = (temp("import-new"), temp("import-old"));
+        let mut c = Config::default();
+        c.remember("eski.mp4".into());
+        c.save(&old).unwrap();
+        let before = fs::read(old.join("config.json")).unwrap();
+
+        assert_eq!(Config::load_or_import(&new, Some(&old)), c);
+        assert_eq!(Config::load(&new), c, "the import is saved");
+
+        Config::default().save(&new).unwrap();
+        assert_eq!(Config::load_or_import(&new, Some(&old)), Config::default(), "never imported twice");
+        assert_eq!(fs::read(old.join("config.json")).unwrap(), before, "old file is untouched");
+        fs::remove_dir_all(new).unwrap();
+        fs::remove_dir_all(old).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_old_file_is_left_alone() {
+        let (new, old) = (temp("import-bad-new"), temp("import-bad-old"));
+        fs::write(old.join("config.json"), "{ not json").unwrap();
+        assert_eq!(Config::load_or_import(&new, Some(&old)), Config::default());
+        assert!(old.join("config.json").exists() && !old.join("config.broken.json").exists());
+        fs::remove_dir_all(new).unwrap();
+        fs::remove_dir_all(old).unwrap();
     }
 }

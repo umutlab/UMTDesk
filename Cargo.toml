@@ -1,9 +1,9 @@
 [package]
-name = "umtwallpaper"
+name = "umtdesk"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.92"
-description = "Lightweight video, GIF and photo wallpapers for Windows"
+description = "Wallpapers, cursors and desktop snow for Windows in one light app"
 license = "MIT"
 readme = "README.md"
 publish = false
@@ -37,3 +37,6 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+
+[profile.dev]
+debug = "line-tables-only"

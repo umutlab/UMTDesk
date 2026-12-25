@@ -20,10 +20,12 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-pub const ENGINE_CLASS: PCWSTR = w!("UMTwallpaperEngine");
-const RELOAD_MESSAGE: PCWSTR = w!("UMTwallpaper.Reload");
+pub const ENGINE_CLASS: PCWSTR = w!("UMTDeskEngine");
+const RELOAD_MESSAGE: PCWSTR = w!("UMTDesk.Reload");
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const RUN_VALUE: PCWSTR = w!("UMTwallpaper");
+const RUN_VALUE: PCWSTR = w!("UMTDesk");
+const LEGACY_ENGINE_CLASS: PCWSTR = w!("UMTwallpaperEngine");
+const LEGACY_RUN_VALUE: PCWSTR = w!("UMTwallpaper");
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Stops DLLs next to the exe (for example in Downloads) from being loaded.
@@ -77,6 +79,33 @@ pub fn quit_engine() {
     post_to_engine(WM_CLOSE);
 }
 
+/// Two engines would fight over the desktop, so a running UMTwallpaper is asked to close.
+pub fn quit_legacy_engine() {
+    // SAFETY: static class name; the message carries no pointers.
+    let find = || unsafe { FindWindowW(LEGACY_ENGINE_CLASS, None).ok() };
+    let Some(hwnd) = find() else { return };
+    // SAFETY: as above.
+    unsafe {
+        let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+    for _ in 0..40 {
+        if find().is_none() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// Moves "start with Windows" over from UMTwallpaper.
+pub fn take_over_autostart() {
+    if value_exists(LEGACY_RUN_VALUE) && set_autostart(true).is_ok() {
+        // SAFETY: static strings.
+        unsafe {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, LEGACY_RUN_VALUE);
+        }
+    }
+}
+
 /// Applies the saved settings, starting the engine when needed.
 pub fn notify_engine() -> io::Result<()> {
     match engine_window() {
@@ -112,9 +141,13 @@ fn autostart_command() -> io::Result<String> {
     Ok(format!("\"{}\" --engine", env::current_exe()?.display()))
 }
 
-pub fn autostart_enabled() -> bool {
+fn value_exists(name: PCWSTR) -> bool {
     // SAFETY: only asks whether the value exists.
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ, None, None, None).is_ok() }
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, name, RRF_RT_REG_SZ, None, None, None).is_ok() }
+}
+
+pub fn autostart_enabled() -> bool {
+    value_exists(RUN_VALUE)
 }
 
 pub fn set_autostart(on: bool) -> io::Result<()> {
