@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod config;
+mod cursor;
 mod desktop;
 mod engine;
 mod gallery;
