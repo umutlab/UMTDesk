@@ -1,6 +1,5 @@
 //! Small Windows helpers used by both processes.
 
-use crate::config::{ANIMATION_EXT, PHOTO_EXT, VIDEO_EXT};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, io, os::windows::process::CommandExt};
@@ -132,6 +131,12 @@ pub fn spawn_self(arg: Option<&str>) -> io::Result<()> {
     Command::new(env::current_exe()?).args(arg).creation_flags(CREATE_NO_WINDOW).spawn().map(drop)
 }
 
+/// 1 to 12.
+pub fn month() -> u16 {
+    // SAFETY: no arguments.
+    unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }.wMonth
+}
+
 pub fn is_turkish() -> bool {
     // SAFETY: no arguments. The low ten bits are the primary language id.
     unsafe { GetUserDefaultUILanguage() & 0x3FF == 0x1F }
@@ -172,9 +177,8 @@ pub fn set_autostart(on: bool) -> io::Result<()> {
 }
 
 /// Shows the system file picker. Call from a thread with COM initialised.
-pub fn pick_files(label: &str) -> Result<Vec<PathBuf>> {
-    let patterns: Vec<String> =
-        [VIDEO_EXT, ANIMATION_EXT, PHOTO_EXT].concat().iter().map(|e| format!("*.{e}")).collect();
+pub fn pick_files(label: &str, extensions: &[&str]) -> Result<Vec<PathBuf>> {
+    let patterns: Vec<String> = extensions.iter().map(|e| format!("*.{e}")).collect();
     let (label, patterns) = (HSTRING::from(label), HSTRING::from(patterns.join(";")));
     // SAFETY: strings outlive the dialog; returned names are freed after copying.
     unsafe {

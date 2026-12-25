@@ -1,5 +1,6 @@
 //! Settings model and its on-disk form.
 
+use crate::cursor::Snapshot;
 use crate::geometry::Fit;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -36,6 +37,31 @@ pub fn media_kind(path: &Path) -> Option<MediaKind> {
     }
 }
 
+/// When it snows on the desktop.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SnowMode {
+    /// December to February.
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl SnowMode {
+    /// The settings window has its own switch and only follows the season.
+    pub fn in_app(self, month: u16) -> bool {
+        self == Self::On || Self::Auto.active(month)
+    }
+
+    pub fn active(self, month: u16) -> bool {
+        match self {
+            Self::Auto => matches!(month, 12 | 1 | 2),
+            Self::On => true,
+            Self::Off => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assignment {
     pub path: PathBuf,
@@ -52,6 +78,11 @@ pub struct Config {
     pub pause_when_covered: bool,
     pub pause_on_battery: bool,
     pub limit_30fps: bool,
+    pub snow: SnowMode,
+    pub app_snow: bool,
+    pub cursors: Vec<PathBuf>,
+    /// The cursors from before UMTDesk first changed them.
+    pub cursor_backup: Option<Snapshot>,
 }
 
 impl Default for Config {
@@ -62,6 +93,10 @@ impl Default for Config {
             pause_when_covered: true,
             pause_on_battery: true,
             limit_30fps: false,
+            snow: SnowMode::Auto,
+            app_snow: true,
+            cursors: Vec::new(),
+            cursor_backup: None,
         }
     }
 }
@@ -174,6 +209,15 @@ mod tests {
         assert_eq!(Config::load(&dir), Config::default());
         assert!(dir.join("config.broken.json").exists());
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn snow_follows_the_season_unless_told_otherwise() {
+        let on = |mode: SnowMode| (1..=12).filter(|&m| mode.active(m)).collect::<Vec<u16>>();
+        assert_eq!(on(SnowMode::Auto), [1, 2, 12]);
+        assert_eq!(on(SnowMode::On).len(), 12);
+        assert!(on(SnowMode::Off).is_empty());
+        assert!(SnowMode::Off.in_app(12) && SnowMode::On.in_app(7) && !SnowMode::Auto.in_app(7));
     }
 
     #[test]

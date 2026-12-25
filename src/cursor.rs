@@ -264,7 +264,7 @@ pub fn preview(path: &Path, size: u32) -> Option<RgbaImage> {
             let old = SelectObject(dc, bitmap.into());
             let count = size as usize * size as usize;
             // Old cursors have no alpha, so it is measured by drawing on black and on white.
-            let mut draw = |background: u8| {
+            let draw = |background: u8| {
                 std::ptr::write_bytes(bits.cast::<u8>(), background, count * 4);
                 let ok = DrawIconEx(dc, 0, 0, HICON(cursor.0), side, side, 0, None, DI_NORMAL).is_ok();
                 let _ = GdiFlush();
@@ -292,6 +292,17 @@ fn unblend(black: [u8; 4], white: [u8; 4]) -> [u8; 4] {
 
 pub fn snapshot() -> Snapshot {
     snapshot_at(KEY)
+}
+
+/// The file Windows uses for `role` now; `None` for the built-in one.
+pub fn current(role: Role) -> Option<PathBuf> {
+    let (_, text) = read(KEY, role.names().0)?;
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let path = match text.get(..12) {
+        Some(start) if start.eq_ignore_ascii_case("%SystemRoot%") => format!("{root}{}", &text[12..]),
+        _ => text,
+    };
+    (!path.is_empty()).then(|| path.into())
 }
 
 /// Sets the given roles and leaves the others as they are.
@@ -360,14 +371,7 @@ fn write(key: PCWSTR, name: &str, kind: u32, text: &str) -> io::Result<()> {
     let bytes = size_of_val(wide.as_slice()) as u32;
     // SAFETY: a terminated wide string and its length in bytes.
     let status = unsafe {
-        RegSetKeyValueW(
-            HKEY_CURRENT_USER,
-            key,
-            &HSTRING::from(name),
-            kind,
-            Some(wide.as_ptr().cast()),
-            bytes,
-        )
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, &HSTRING::from(name), kind, Some(wide.as_ptr().cast()), bytes)
     };
     status.ok().map_err(io::Error::other)
 }
@@ -433,7 +437,8 @@ mod tests {
         let mut info = ICONINFO::default();
         // SAFETY: handles are released below.
         unsafe {
-            let h = LoadImageW(None, &HSTRING::from(path), IMAGE_CURSOR, size, size, LR_LOADFROMFILE).unwrap();
+            let h =
+                LoadImageW(None, &HSTRING::from(path), IMAGE_CURSOR, size, size, LR_LOADFROMFILE).unwrap();
             GetIconInfo(HICON(h.0), &mut info).unwrap();
             let _ = DeleteObject(info.hbmMask.into());
             let _ = DeleteObject(info.hbmColor.into());

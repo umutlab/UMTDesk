@@ -4,6 +4,7 @@
 use eframe::egui::{self, *};
 use std::sync::Arc;
 
+pub const RAIL: Color32 = Color32::from_rgb(0x0E, 0x10, 0x11);
 pub const BG: Color32 = Color32::from_rgb(0x13, 0x15, 0x17);
 pub const SURFACE: Color32 = Color32::from_rgb(0x1B, 0x1E, 0x21);
 pub const RAISED: Color32 = Color32::from_rgb(0x26, 0x2A, 0x2E);
@@ -195,4 +196,36 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> bool {
     focus_ring(ui, &response, rect.shrink(2.0));
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, selected, label));
     response.on_hover_cursor(CursorIcon::PointingHand).clicked() && !selected
+}
+
+pub fn picture_icon(p: &Painter, c: Pos2, color: Color32) {
+    let s = Stroke::new(1.8, color);
+    p.rect_stroke(Rect::from_center_size(c, vec2(26.0, 20.0)), 4.0, s, StrokeKind::Middle);
+    p.circle_filled(c + vec2(6.0, -4.0), 2.2, color);
+    let hills = [vec2(-11.0, 7.0), vec2(-4.0, -1.0), vec2(1.0, 4.0), vec2(4.0, 1.0), vec2(11.0, 7.0)];
+    p.add(Shape::line(hills.map(|v| c + v).to_vec(), s));
+}
+
+pub fn snow_icon(p: &Painter, c: Pos2, color: Color32) {
+    let s = Stroke::new(1.8, color);
+    for i in 0..6 {
+        let turn = emath::Rot2::from_angle(i as f32 * std::f32::consts::TAU / 6.0);
+        let at = |x: f32, y: f32| c + turn * vec2(x, y);
+        p.line_segment([c, at(12.0, 0.0)], s);
+        p.line_segment([at(7.0, 0.0), at(10.0, 3.6)], s);
+        p.line_segment([at(7.0, 0.0), at(10.0, -3.6)], s);
+    }
+}
+
+pub fn cursor_icon(p: &Painter, c: Pos2, color: Color32) {
+    let shape = [
+        vec2(-7.0, -11.0),
+        vec2(-7.0, 8.0),
+        vec2(-2.5, 4.0),
+        vec2(0.5, 11.0),
+        vec2(3.5, 9.7),
+        vec2(0.6, 3.0),
+        vec2(7.0, 2.5),
+    ];
+    p.add(Shape::closed_line(shape.map(|v| c + v).to_vec(), Stroke::new(1.8, color)));
 }

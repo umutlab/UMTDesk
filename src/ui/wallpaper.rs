@@ -236,6 +236,10 @@ impl App {
         if changed {
             self.save_and_notify();
         }
+        self.autostart_row(ui);
+    }
+
+    pub(super) fn autostart_row(&mut self, ui: &mut Ui) {
         if switch_row(ui, &mut self.autostart, self.s.autostart, None)
             && let Err(e) = platform::set_autostart(self.autostart)
         {

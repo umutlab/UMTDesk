@@ -3,6 +3,7 @@
 use crate::geometry::Rect;
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::EDD_GET_DEVICE_INTERFACE_NAME;
 use windows::core::{BOOL, PCWSTR};
 
@@ -14,6 +15,8 @@ pub struct Monitor {
     pub rect: Rect,
     pub work: Rect,
     pub primary: bool,
+    /// Pixels per 96 logical units.
+    pub dpi: u32,
 }
 
 pub fn from_wide(s: &[u16]) -> String {
@@ -58,7 +61,13 @@ fn describe(handle: HMONITOR) -> Option<Monitor> {
             from_wide(&info.szDevice)
         }
     };
+    let (mut dpi, mut same) = (96, 96);
+    // SAFETY: plain out parameters; on failure they keep the default.
+    unsafe {
+        let _ = GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
+    }
     Some(Monitor {
+        dpi,
         id,
         rect: from_win(info.monitorInfo.rcMonitor),
         work: from_win(info.monitorInfo.rcWork),

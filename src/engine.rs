@@ -9,6 +9,7 @@ use crate::media::Result;
 use crate::monitors::{self, Monitor};
 use crate::platform::{self, ENGINE_CLASS, InstanceLock};
 use crate::player::{Player, Target};
+use crate::snow::Snow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
@@ -35,6 +36,7 @@ const POLL_MS: u32 = 500;
 const MENU_OPEN: usize = 1;
 const MENU_PAUSE: usize = 2;
 const MENU_QUIT: usize = 3;
+const MENU_CLEAR_SNOW: usize = 4;
 /// GUID_CONSOLE_DISPLAY_STATE
 const DISPLAY_STATE: windows::core::GUID =
     windows::core::GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
@@ -174,6 +176,9 @@ struct Engine {
     desktop: Option<Desktop>,
     scenes: BTreeMap<PathBuf, Scene>,
     failures: BTreeMap<PathBuf, Failure>,
+    snow: Option<Snow>,
+    snow_failures: u32,
+    snow_retry: Instant,
     user_paused: bool,
     locked: bool,
     display_off: bool,
@@ -246,6 +251,9 @@ pub fn run() -> Result<()> {
         desktop: None,
         scenes: BTreeMap::new(),
         failures: BTreeMap::new(),
+        snow: None,
+        snow_failures: 0,
+        snow_retry: Instant::now(),
         user_paused: false,
         locked: false,
         display_off: false,
@@ -286,6 +294,8 @@ impl Engine {
             Event::Reload => {
                 self.config = Config::load(&data_dir());
                 self.failures.clear();
+                self.snow_failures = 0;
+                self.snow_retry = Instant::now();
                 self.user_paused = false;
                 self.sync();
             }
@@ -374,6 +384,7 @@ impl Engine {
                 restore_wallpaper();
             }
         }
+        self.update_snow();
         self.update_visibility();
     }
 
@@ -458,30 +469,59 @@ impl Engine {
             self.clear();
             push(Event::Disturbed);
         }
+        self.update_snow();
         self.update_visibility();
     }
 
+    /// Starts, stops or restarts the snow to match the settings, the season and the monitors.
+    fn update_snow(&mut self) {
+        if let Some(error) = self.snow.as_ref().and_then(Snow::take_error) {
+            self.log(&format!("snow: {error}"));
+            self.snow = None;
+            self.snow_failures += 1;
+            self.snow_retry = Instant::now() + retry_delay(self.snow_failures);
+        }
+        if !self.config.snow.active(platform::month()) {
+            self.snow = None;
+            return;
+        }
+        let monitors = monitors::list();
+        if monitors.is_empty() || self.snow.as_ref().is_some_and(|s| s.monitors() == monitors) {
+            return;
+        }
+        self.snow = None;
+        if self.snow_retry <= Instant::now() {
+            self.snow = Some(Snow::start(monitors));
+        }
+    }
+
     fn update_visibility(&mut self) {
-        if self.scenes.is_empty() {
+        if self.scenes.is_empty() && self.snow.is_none() {
             return;
         }
         let resting = self.user_paused
             || self.locked
             || self.display_off
             || (self.config.pause_on_battery && on_battery());
-        let covers = if !resting && self.config.pause_when_covered { covering_windows() } else { Vec::new() };
+        let look = self.config.pause_when_covered || self.snow.is_some();
+        let covers = if !resting && look { covering_windows() } else { Vec::new() };
         // The work area, because a maximised window leaves only the taskbar free.
         let now = monitors::list();
         for scene in self.scenes.values() {
             let mut mask = 0u64;
             for (i, (place, _)) in scene.places.iter().enumerate().take(64) {
                 let area = now.iter().find(|m| m.id == place.id).map_or(place.rect, |m| m.work);
-                if !resting && !is_hidden(area, &covers) {
+                if !resting && !(self.config.pause_when_covered && is_hidden(area, &covers)) {
                     mask |= 1 << i;
                 }
             }
             scene.player.set_visible(mask);
             scene.player.set_limit(self.config.limit_30fps);
+        }
+        if let Some(snow) = &self.snow {
+            let shown = |m: &Monitor| !resting && !is_hidden(m.work, &covers);
+            let bits = snow.monitors().iter().enumerate().take(64);
+            snow.set_visible(bits.filter(|(_, m)| shown(m)).fold(0, |mask, (i, _)| mask | 1 << i));
         }
         if let Some(desktop) = self.desktop {
             let ours: Vec<HWND> = self.scenes.values().flat_map(|s| s.windows.iter().copied()).collect();
@@ -496,6 +536,7 @@ impl Engine {
     }
 
     fn shutdown(&mut self) {
+        self.snow = None;
         let had_scenes = !self.scenes.is_empty();
         self.clear();
         if had_scenes {
@@ -543,7 +584,11 @@ impl Engine {
         let choice = unsafe {
             let Ok(menu) = CreatePopupMenu() else { return true };
             let pause = if self.user_paused { s.resume } else { s.pause };
-            for (id, text) in [(MENU_OPEN, s.open), (MENU_PAUSE, pause), (MENU_QUIT, s.quit)] {
+            let mut entries = vec![(MENU_OPEN, s.open), (MENU_PAUSE, pause), (MENU_QUIT, s.quit)];
+            if self.snow.is_some() {
+                entries.insert(2, (MENU_CLEAR_SNOW, s.snow_clear));
+            }
+            for (id, text) in entries {
                 let _ = AppendMenuW(menu, MF_STRING, id, &windows::core::HSTRING::from(text));
             }
             let _ = SetMenuDefaultItem(menu, MENU_OPEN as u32, 0);
@@ -561,6 +606,11 @@ impl Engine {
             MENU_PAUSE => {
                 self.user_paused = !self.user_paused;
                 self.update_visibility();
+            }
+            MENU_CLEAR_SNOW => {
+                if let Some(snow) = &self.snow {
+                    snow.clear();
+                }
             }
             MENU_QUIT => return false,
             _ => {}
@@ -627,7 +677,7 @@ mod tests {
 
     fn monitor(id: &str, left: i32) -> Monitor {
         let rect = Rect::new(left, 0, left + 100, 100);
-        Monitor { id: id.into(), rect, work: rect, primary: left == 0 }
+        Monitor { id: id.into(), rect, work: rect, primary: left == 0, dpi: 96 }
     }
 
     #[test]

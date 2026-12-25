@@ -13,6 +13,7 @@ mod monitors;
 mod net;
 mod platform;
 mod player;
+mod snow;
 mod ui;
 
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
