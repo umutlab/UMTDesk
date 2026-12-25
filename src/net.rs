@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::LazyLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
@@ -64,13 +64,15 @@ fn status_error(status: u16) -> Option<NetError> {
     }
 }
 
-fn open(url: &str) -> Result<impl Read + use<>, NetError> {
+/// `time` is for everything, including reading the answer.
+fn open(url: &str, time: Option<Duration>) -> Result<impl Read + use<>, NetError> {
     let mut url = url.to_owned();
     for _ in 0..=MAX_REDIRECTS {
         if !allowed(&url) {
             return Err(NetError::Refused);
         }
-        let response = AGENT.get(&url).call().map_err(|_| NetError::Offline)?;
+        let response =
+            AGENT.get(&url).config().timeout_global(time).build().call().map_err(|_| NetError::Offline)?;
         let status = response.status().as_u16();
         if (300..400).contains(&status) {
             let next = response.headers().get("location").and_then(|v| v.to_str().ok());
@@ -86,12 +88,12 @@ fn open(url: &str) -> Result<impl Read + use<>, NetError> {
 }
 
 pub fn get(url: &str, limit: u64) -> Result<Vec<u8>, NetError> {
-    read_limited(open(url)?, limit)
+    read_limited(open(url, Some(Duration::from_secs(60)))?, limit)
 }
 
 /// `sha256` in lower-case hex, when the content is known in advance.
 pub fn download(url: &str, dest: &Path, limit: u64, sha256: Option<&str>) -> Result<(), NetError> {
-    save(open(url)?, dest, limit, sha256)
+    save(open(url, None)?, dest, limit, sha256)
 }
 
 fn read_limited(from: impl Read, limit: u64) -> Result<Vec<u8>, NetError> {
@@ -123,11 +125,16 @@ fn verify(file: &Path, sha256: Option<&str>) -> Result<(), NetError> {
     if done.is_ok() && hex == expected { Ok(()) } else { Err(NetError::Refused) }
 }
 
+/// Whether a download is so slow that it only blocks others.
+fn too_slow(bytes: u64, time: Duration) -> bool {
+    time > Duration::from_secs(60) && bytes < time.as_secs() * 10_000
+}
+
 fn write_part(from: impl Read, part: &Path, limit: u64) -> Result<(), NetError> {
     let mut file = File::create(part).map_err(|_| NetError::Disk)?;
     let mut from = from.take(limit + 1);
     let mut buffer = vec![0; 64 * 1024];
-    let mut total = 0;
+    let (mut total, start) = (0, Instant::now());
     loop {
         let n = match from.read(&mut buffer) {
             Ok(0) => return Ok(()),
@@ -136,6 +143,9 @@ fn write_part(from: impl Read, part: &Path, limit: u64) -> Result<(), NetError> 
             Err(_) => return Err(NetError::Offline),
         };
         total += n as u64;
+        if too_slow(total, start.elapsed()) {
+            return Err(NetError::Offline);
+        }
         if total > limit {
             return Err(NetError::TooLarge);
         }
@@ -172,6 +182,14 @@ mod tests {
         assert_eq!(status_error(429), Some(NetError::Busy));
         assert_eq!(status_error(404), Some(NetError::Server));
         assert_eq!(status_error(503), Some(NetError::Server));
+    }
+
+    #[test]
+    fn a_trickle_is_given_up_but_a_slow_line_is_not() {
+        let after = |seconds, bytes| too_slow(bytes, Duration::from_secs(seconds));
+        assert!(!after(20, 1), "a slow start is fine");
+        assert!(after(90, 90));
+        assert!(!after(3600, 3600 * 20_000), "150 kbit/s for an hour");
     }
 
     #[test]

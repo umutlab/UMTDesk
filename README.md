@@ -25,13 +25,13 @@ UMTwallpaper kullanıyorsan ayarların ilk açılışta kendiliğinden gelir.
 
 ## Bilgisayarı yorar mı?
 
-Tam ekran oyun ya da film açılınca kar durur. Masaüstü tamamen örtülünce videolar da durur. Ayar penceresini kapatınca yalnızca küçük bir arka plan işlemi kalır.
+Tam ekran oyun ya da film açılınca o ekranda kar durur. Masaüstü tamamen örtülünce videolar da durur. Ayar penceresini kapatınca yalnızca küçük bir arka plan işlemi kalır.
 
-Kar iki ekrana yağarken bir işlemci çekirdeğinin yaklaşık %7–10'unu ve 20–30 MB bellek kullanır (12 iş parçacıklı bir bilgisayarda ölçüldü). Kar kapalıyken arka plan işlemi %0 işlemci ve 2 MB bellek kullanır.
+Kar iki ekrana yağarken bir işlemci çekirdeğinin yaklaşık %5–8'ini ve 20–25 MB bellek kullanır (12 iş parçacıklı bir bilgisayarda ölçüldü). Kar kapalıyken arka plan işlemi %0 işlemci ve 2 MB bellek kullanır.
 
 ## Gizlilik
 
-İnternete yalnızca Keşfet sayfası bağlanır: fotoğraflar için wallhaven.cc, hareketli duvar kâğıtları için GitHub. Hesap, reklam ve izleme yoktur. Karın yazı kutusuna düşmesi için Windows'tan yalnızca kutunun yeri sorulur; yazdıkların okunmaz. Bunu Kar sayfasından kapatabilirsin. Fotoğrafların hakları sahiplerinindir; her birinin kaynağı programda açılabilir.
+İnternete yalnızca Keşfet sayfası bağlanır: fotoğraflar için wallhaven.cc, hareketli duvar kâğıtları için GitHub. Hesap, reklam ve izleme yoktur. Karın yazı kutusuna düşmesi için Windows'tan yalnızca kutunun türü ve yeri sorulur; yazdıkların okunmaz. Bunu Kar sayfasından kapatabilirsin. Fotoğrafların hakları sahiplerinindir; her birinin kaynağı programda açılabilir.
 
 ---
 
@@ -44,11 +44,11 @@ Kar iki ekrana yağarken bir işlemci çekirdeğinin yaklaşık %7–10'unu ve 2
 
 Download `UMTDesk.exe` from the [latest release](https://github.com/umutlab/UMTDesk/releases/latest) and open it. There is nothing to install and no administrator rights are needed. It runs on 64-bit Windows 10 and 11. The program is not signed, so Windows may show a warning the first time; `SHA256SUMS.txt` lets you check the file.
 
-Snow stops for full-screen games and films, and videos stop while the desktop is covered.
+Snow stops on a screen that shows a full-screen game or film, and videos stop while the desktop is covered.
 
-While it snows on two screens, the app uses about 7–10% of one processor core and 20–30 MB of memory (measured on a PC with 12 threads). With snow off, the background process uses 0% and 2 MB.
+While it snows on two screens, the app uses about 5–8% of one processor core and 20–25 MB of memory (measured on a PC with 12 threads). With snow off, the background process uses 0% and 2 MB.
 
-Only the Discover page uses the internet: wallhaven.cc for photos and GitHub for moving wallpapers. There are no accounts, ads or tracking. To let snow settle on a text box, the app asks Windows only where the box is, never what is in it. You can turn this off on the Snow page. Photos belong to their owners, and the app links to the source of each one.
+Only the Discover page uses the internet: wallhaven.cc for photos and GitHub for moving wallpapers. There are no accounts, ads or tracking. To let snow settle on a text box, the app asks Windows only what kind of box it is and where, never what is in it. You can turn this off on the Snow page. Photos belong to their owners, and the app links to the source of each one.
 
 ### Build
 

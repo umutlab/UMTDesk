@@ -217,8 +217,10 @@ impl Gpu {
             }
             let base = Matrix3x2::scale(scale, scale);
             let front = part == Part::Front;
+            // Without a front layer the ground has to show everything.
+            let alone = part == (Part::Ground { flakes: true });
             for (i, body) in world.bodies().iter().enumerate() {
-                if world.is_behind(i) != front {
+                if alone || world.is_behind(i) != front {
                     self.body(body, base)?;
                 }
             }
@@ -231,17 +233,16 @@ impl Gpu {
                 for ledge in world.ledges() {
                     self.ledge(ledge, &mut shapes, lasts, base)?;
                 }
-                self.dc.SetTransform(&base);
+            } else {
+                self.pile(world, &mut shapes, lasts, base)?;
+            }
+            if front || alone {
                 for crumb in world.crumbs() {
                     self.crumb(crumb, base)?;
                 }
-                self.dc.SetTransform(&base);
-                Ok(())
-            } else {
-                self.pile(world, &mut shapes, lasts, base)?;
-                self.dc.SetTransform(&base);
-                Ok(())
             }
+            self.dc.SetTransform(&base);
+            Ok(())
         }
     }
 
@@ -355,6 +356,7 @@ impl Gpu {
         base: Matrix3x2,
     ) -> Result<()> {
         if world.pile.heights().iter().all(|h| *h < 0.3) {
+            shapes.remove(&GROUND);
             return Ok(());
         }
         let shape = Self::kept(shapes, GROUND, world.width, lasts, || {
@@ -466,6 +468,7 @@ impl Gpu {
         base: Matrix3x2,
     ) -> Result<()> {
         if l.open.is_empty() || l.pile.heights().iter().all(|h| *h < 0.3) {
+            shapes.remove(&l.id);
             return Ok(());
         }
         let shape = Self::kept(shapes, l.id, l.width, lasts, || self.ledge_layers(l, base.m11))?;
@@ -712,6 +715,16 @@ mod tests {
     }
 
     fn next_picture(gpu: &Gpu, shapes: &Shapes, world: &World, scale: f32) -> image::RgbaImage {
+        paint_parts(gpu, shapes, world, scale, &[Part::Ground { flakes: false }, Part::Front])
+    }
+
+    fn paint_parts(
+        gpu: &Gpu,
+        shapes: &Shapes,
+        world: &World,
+        scale: f32,
+        parts: &[Part],
+    ) -> image::RgbaImage {
         let size = D2D_SIZE_U { width: (world.width * scale) as u32, height: (world.floor * scale) as u32 };
         let make = |options| D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: PREMULTIPLIED,
@@ -723,7 +736,7 @@ mod tests {
         // SAFETY: the mapped rows are read before Unmap.
         unsafe {
             let target = gpu.dc.CreateBitmap(size, None, 0, &make(D2D1_BITMAP_OPTIONS_TARGET)).unwrap();
-            gpu.paint(&target, shapes, world, scale, &[Part::Ground { flakes: false }, Part::Front]).unwrap();
+            gpu.paint(&target, shapes, world, scale, parts).unwrap();
             let read = D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
             let copy = gpu.dc.CreateBitmap(size, None, 0, &make(read)).unwrap();
             copy.CopyFromBitmap(None, &target, None).unwrap();
@@ -795,6 +808,49 @@ mod tests {
             image::imageops::overlay(&mut out, &unmultiply(picture(&w, 2.0)), 0, 0);
             out.save(path).unwrap();
         }
+    }
+
+    fn snowy_world() -> World {
+        let mut w = World::new(600.0, 400.0, 3);
+        for i in 0..6000 {
+            w.pile.snow((i * 53 % 600) as f32, 26.0, 32.0);
+            w.pile.relax();
+        }
+        w
+    }
+
+    #[test]
+    fn without_a_front_the_ground_shows_everything() {
+        let (gpu, mut w) = (Gpu::new().unwrap(), snowy_world());
+        let draw =
+            |w: &World| paint_parts(&gpu, &Shapes::default(), w, 1.0, &[Part::Ground { flakes: true }]);
+        let solid = |image: &image::RgbaImage, p: Point| image.get_pixel(p.x as u32, p.y as u32).0[3] > 200;
+        assert!(w.press(Point { x: 100.0, y: 395.0 }));
+        for i in 0..60 {
+            w.drag(Point { x: 100.0 + i as f32 * 5.0, y: 395.0 - i as f32 * 5.0 });
+            w.step(1.0 / 60.0, None);
+        }
+        assert!(solid(&draw(&w), w.bodies()[0].at), "the ball in the hand");
+        w.release();
+        w.clear();
+        w.add_ball(Point { x: 300.0, y: 60.0 }, 30.0);
+        while w.crumbs().is_empty() {
+            w.step(1.0 / 60.0, None);
+        }
+        w.step(1.0 / 60.0, None);
+        let big = w.crumbs().iter().max_by(|a, b| a.r.total_cmp(&b.r)).unwrap();
+        assert!(solid(&draw(&w), big.at), "the pieces");
+    }
+
+    #[test]
+    fn cleared_snow_does_not_come_back() {
+        let (gpu, shapes, mut w) = (Gpu::new().unwrap(), Shapes::default(), snowy_world());
+        let draw = |w: &World| paint_parts(&gpu, &shapes, w, 1.0, &[Part::Ground { flakes: false }]);
+        assert_eq!(draw(&w).get_pixel(300, 390).0[3], 255);
+        w.clear();
+        draw(&w);
+        w.pile.heap(300.0, 100.0, 200.0);
+        assert_eq!(draw(&w).get_pixel(300, 388).0[3], 0);
     }
 
     #[test]

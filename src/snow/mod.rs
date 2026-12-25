@@ -265,11 +265,16 @@ impl Layer {
     /// `region`.
     fn set_region(&mut self, region: Region, solid: bool) {
         // SAFETY: SetWindowRgn owns the region from here on, unless it fails.
-        unsafe {
-            if SetWindowRgn(self.input.0, Some(region.0), false) == 0 {
-                let _ = DeleteObject(region.0.into());
-            }
-        }
+        let shaped = !region.0.is_invalid()
+            && unsafe {
+                let done = SetWindowRgn(self.input.0, Some(region.0), false) != 0;
+                if !done {
+                    let _ = DeleteObject(region.0.into());
+                }
+                done
+            };
+        // Without a shape it would catch every click on the screen.
+        let solid = solid && shaped;
         if self.solid != solid {
             self.solid = solid;
             show(&self.input, self.shown && solid);
@@ -410,7 +415,8 @@ impl Screen {
         }
         let flakes = self.front.is_none();
         // Without flakes the ground changes so slowly that a few pictures a second do.
-        if self.ground.shown && (flakes || lively || self.frames.is_multiple_of(8)) {
+        if self.ground.shown && (flakes || lively || self.world.is_turning() || self.frames.is_multiple_of(8))
+        {
             gpu.draw(&self.ground.surface, &self.world, self.scale, Part::Ground { flakes })?;
         }
         Ok(())
@@ -524,7 +530,11 @@ impl Scene {
         }
         let front = self.screens.iter().any(|s| s.front.as_ref().is_some_and(|l| l.shown));
         let ground = self.screens.iter().any(|s| s.ground.shown);
-        scout.ask(front && self.options.fields, ground);
+        // A game in front is not asked about text boxes, even if it snows on another screen.
+        let playing = self.seen.first().is_some_and(|top| {
+            self.screens.iter().any(|s| !visible_layers(&s.monitor, std::slice::from_ref(top)).1)
+        });
+        scout.ask(front && self.options.fields && !playing, ground);
         self.answers = scout.answers();
     }
 

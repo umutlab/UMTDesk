@@ -122,7 +122,7 @@ impl Role {
         }
         // Short words are found in many others, like "pin" in "spinning".
         let matches = |rule: &&str| match rule.len() {
-            0..=3 => words.contains(rule),
+            0..=3 => words.iter().any(|w| w.trim_end_matches(|c: char| c.is_ascii_digit()) == *rule),
             4 => words.iter().any(|w| w.starts_with(rule)),
             _ => name.contains(rule),
         };
@@ -609,9 +609,14 @@ mod tests {
         for name in ["kedi.png", "Spinning.ani", "penguin.png", "open.cur", "context.cur", "shand.cur"] {
             assert_eq!(Role::guess(Path::new(name)), None, "{name}");
         }
-        for (name, role) in
-            [("Pin.cur", Role::Pin), ("aero_pen.cur", Role::NWPen), ("BlueLink.cur", Role::Hand)]
-        {
+        for (name, role) in [
+            ("Pin.cur", Role::Pin),
+            ("aero_pen.cur", Role::NWPen),
+            ("Pen1.cur", Role::NWPen),
+            ("ns 2.cur", Role::SizeNS),
+            ("Pin2.cur", Role::Pin),
+            ("BlueLink.cur", Role::Hand),
+        ] {
             assert_eq!(Role::guess(Path::new(name)), Some(role), "{name}");
         }
     }

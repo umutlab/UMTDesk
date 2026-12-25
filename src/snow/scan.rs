@@ -8,6 +8,7 @@ use crate::desktop::{is_desktop, opaque_bounds};
 use crate::geometry::Rect;
 use crate::monitors::from_win;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -149,7 +150,8 @@ impl Drop for Scout {
 
 fn look_around(shared: &Shared) {
     const FIELDS: Duration = Duration::from_millis(400);
-    const ICONS: Duration = Duration::from_secs(5);
+    const ICONS: Duration = Duration::from_secs(10);
+    let mut pending: Option<Receiver<Vec<Rect>>> = None;
     let mut automation = None;
     let mut icons_at: Option<Instant> = None;
     let mut front = (HWND::default(), Instant::now());
@@ -176,14 +178,23 @@ fn look_around(shared: &Shared) {
             set(&|a| a.field = field);
         }
         if icons && icons_at.is_none_or(|t| t.elapsed() >= ICONS) {
-            let found = icons_from_explorer();
-            set(&|a| a.icons.clone_from(&found));
+            // One question at a time, however long Explorer needs.
+            pending = pending.or_else(|| Some(icons_from_explorer()));
             icons_at = Some(Instant::now());
         }
+        match pending.as_ref().map(Receiver::try_recv) {
+            Some(Ok(found)) => {
+                set(&|a| a.icons.clone_from(&found));
+                pending = None;
+            }
+            // No answer: the icons are probably where they were.
+            Some(Err(TryRecvError::Disconnected)) => pending = None,
+            Some(Err(TryRecvError::Empty)) | None => {}
+        }
         match (fields, icons) {
-            (true, _) => thread::park_timeout(FIELDS),
-            (false, true) => thread::park_timeout(ICONS),
-            (false, false) => thread::park(),
+            (true, _) | (false, true) if fields || pending.is_some() => thread::park_timeout(FIELDS),
+            (_, true) => thread::park_timeout(ICONS),
+            _ => thread::park(),
         }
     }
 }
@@ -241,8 +252,10 @@ fn focused_field(client: &IUIAutomation) -> Option<Field> {
 }
 
 /// Explorer answers only callers in a single-threaded apartment, unlike UI Automation,
-/// which wants the opposite. So this gets a thread for a moment.
-fn icons_from_explorer() -> Vec<Rect> {
+/// which wants the opposite. So this gets a thread for a moment. It sends nothing when it
+/// fails.
+fn icons_from_explorer() -> Receiver<Vec<Rect>> {
+    let (answer, answers) = channel();
     let ask = || {
         // SAFETY: balanced, and nothing from COM leaves `desktop_icons`.
         unsafe {
@@ -252,7 +265,12 @@ fn icons_from_explorer() -> Vec<Rect> {
             icons
         }
     };
-    thread::spawn(ask).join().ok().and_then(Result::ok).unwrap_or_default()
+    thread::spawn(move || {
+        if let Ok(icons) = ask() {
+            let _ = answer.send(icons);
+        }
+    });
+    answers
 }
 
 /// Where the icons of the desktop are, so that the snow does not catch their clicks.
@@ -279,10 +297,11 @@ fn desktop_icons() -> Result<Vec<Rect>> {
         let count = folder.ItemCount(SVGIO_ALLVIEW)?.clamp(0, 1000);
         let mut icons = Vec::new();
         for i in 0..count {
-            let item = folder.Item(i)?;
+            // An id also holds the name of the file, which is never looked at.
+            let Ok(item) = folder.Item(i) else { continue };
             let at = folder.GetItemPosition(item);
             CoTaskMemFree(Some(item.cast()));
-            let POINT { x, y } = at?;
+            let Ok(POINT { x, y }) = at else { continue };
             let (x, y) = (x + origin.x, y + origin.y);
             icons.push(Rect::new(x, y, x + size.x, y + size.y));
         }
@@ -299,7 +318,7 @@ mod tests {
     fn the_real_desktop_answers() {
         // SAFETY: a test thread of its own.
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap() };
-        let icons = icons_from_explorer();
+        let icons = icons_from_explorer().recv().unwrap();
         assert!(!icons.is_empty(), "this fails when the desktop has no icons");
         println!("{} icons, first {:?}", icons.len(), icons.first());
         let client = automation_client().unwrap();

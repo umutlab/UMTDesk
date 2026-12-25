@@ -126,11 +126,13 @@ pub struct Ledge {
 }
 
 impl Ledge {
-    fn new(edge: &Edge) -> Self {
+    /// With its snow, or bare.
+    fn new(edge: &Edge, pile: Option<Pile>) -> Self {
         let width = edge.right - edge.left;
-        let depth = if edge.field { FIELD_SNOW } else { WINDOW_SNOW };
         let Edge { id, left, top, field, ref open, .. } = *edge;
-        Self { id, left, top, width, field, open: open.clone(), pile: Pile::on_ledge(width, depth) }
+        let depth = if field { FIELD_SNOW } else { WINDOW_SNOW };
+        let pile = pile.unwrap_or_else(|| Pile::on_ledge(width, depth));
+        Self { id, left, top, width, field, open: open.clone(), pile }
     }
 
     /// The top of the snow at `x`, where nothing covers it.
@@ -205,11 +207,15 @@ impl World {
     /// Whether anything besides falling snow is moving.
     pub fn is_lively(&self) -> bool {
         self.is_holding()
-            || self.turning
             || self.crumbs.iter().any(|c| c.rest.is_none())
             || self.bodies.iter().any(|b| {
                 b.vel.x.abs() + b.vel.y.abs() > 1.0 || b.squash > 0.01 || b.is_snowman() && b.age < 1.0
             })
+    }
+
+    /// Whether a snowman turns its head.
+    pub fn is_turning(&self) -> bool {
+        self.turning
     }
 
     pub fn clear(&mut self) {
@@ -334,11 +340,12 @@ impl World {
 
     /// What a thing with its lowest point at `bottom` would land on at `x`: how high that
     /// is, and the ledge if it is one. Ledges hold only what comes from above.
-    fn support(&self, x: f32, bottom: f32) -> (f32, Option<isize>) {
+    /// The ledge it is `on` already keeps it, also when a heap falls next to it.
+    fn support(&self, x: f32, bottom: f32, on: Option<isize>) -> (f32, Option<isize>) {
         const TOLERANCE: f32 = 6.0;
         let ledges = self.ledges.iter().filter_map(|l| Some((l.surface(x)?, Some(l.id))));
         ledges
-            .filter(|(y, _)| bottom <= y + TOLERANCE)
+            .filter(|(y, id)| bottom <= y + TOLERANCE || on.is_some() && *id == on)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(y, _)| *y < self.ground(x))
             .unwrap_or((self.ground(x), None))
@@ -365,25 +372,29 @@ impl World {
         }
         let mut kept: Vec<_> = kept.into_iter().map(Some).collect();
         for edge in edges {
-            let mut new = Ledge::new(edge);
             let old = kept.iter_mut().find(|l| l.as_ref().is_some_and(|l| l.id == edge.id));
-            if let Some(old) = old.and_then(Option::take) {
-                let (dx, dy) = (new.left - old.left, new.top - old.top);
-                if (new.width - old.width).abs() < 0.5 {
-                    new.pile = old.pile;
-                    self.carry(&mut new, Point { x: dx, y: dy }, dt);
-                } else {
-                    // Resized. Pulling at the left end leaves the snow where it is.
-                    let right_moved = (new.left + new.width - old.left - old.width).abs();
-                    let shift = if right_moved < dx.abs() { -dx } else { 0.0 };
-                    new.pile.inherit(&old.pile, shift);
-                    let along = if shift == 0.0 { dx } else { 0.0 };
-                    for b in self.bodies.iter_mut().filter(|b| b.on == Some(new.id)) {
-                        b.at.x += along;
-                        b.at.y += dy;
-                    }
+            let Some(old) = old.and_then(Option::take) else {
+                self.ledges.push(Ledge::new(edge, None));
+                continue;
+            };
+            let (dx, dy) = (edge.left - old.left, edge.top - old.top);
+            let new = if (edge.right - edge.left - old.width).abs() < 0.5 {
+                let mut new = Ledge::new(edge, Some(old.pile));
+                self.carry(&mut new, Point { x: dx, y: dy }, dt);
+                new
+            } else {
+                // Resized. Pulling at the left end leaves the snow where it is.
+                let mut new = Ledge::new(edge, None);
+                let right_moved = (edge.right - old.left - old.width).abs();
+                let shift = if right_moved < dx.abs() { -dx } else { 0.0 };
+                new.pile.inherit(&old.pile, shift);
+                let along = if shift == 0.0 { dx } else { 0.0 };
+                for b in self.bodies.iter_mut().filter(|b| b.on == Some(new.id)) {
+                    b.at.x += along;
+                    b.at.y += dy;
                 }
-            }
+                new
+            };
             self.ledges.push(new);
         }
     }
@@ -396,7 +407,7 @@ impl World {
             let area = std::f32::consts::PI * r * r;
             let count = (r * 0.9).clamp(8.0, 30.0);
             // A part falls straight down and is there at once.
-            let (_, on) = self.support(at.x, at.y);
+            let (_, on) = self.support(at.x, at.y, old.on);
             let (pile, left) = self.pile_on(on);
             pile.heap(at.x - left, r * 4.0, area * 0.3);
             for _ in 0..count as usize {
@@ -440,7 +451,7 @@ impl World {
         if self.crumbs.len() < MAX_CRUMBS {
             self.crumbs.push(Crumb { at, vel, r, angle: 0.0, stuff, rest: None });
         } else {
-            let (_, on) = self.support(at.x, at.y);
+            let (_, on) = self.support(at.x, at.y, None);
             let (pile, left) = self.pile_on(on);
             pile.heap(at.x - left, r * 5.0 + 8.0, r * r * 3.0);
         }
@@ -507,7 +518,7 @@ impl World {
                 c.at.x = c.at.x.clamp(0.0, self.width);
                 c.vel.x *= -0.3;
             }
-            let (ground, on) = self.support(c.at.x, before);
+            let (ground, on) = self.support(c.at.x, before, None);
             if c.at.y < ground {
                 return true;
             }
@@ -594,9 +605,10 @@ impl World {
             b.vel.x *= -0.4;
         }
         let x = b.at.x;
-        let (ground, on) = self.support(x, old_y + r);
+        let was_on = self.bodies[i].on;
+        let (ground, on) = self.support(x, old_y + r, was_on);
         let side = |x: f32| {
-            let there = self.support(x, old_y + r);
+            let there = self.support(x, old_y + r, was_on);
             // Beyond the end of a ledge is no slope; the ball rolls on and then falls.
             if there.1 == on { there.0 } else { ground }
         };
@@ -988,7 +1000,7 @@ mod tests {
         assert!(look(&mut w, 500.0, 10.0).y < -0.3 && look(&mut w, 500.0, 799.0).y > 0.1);
         assert!(!w.is_lively(), "and rest when it rests");
         w.step(DT, Some(Point { x: 990.0, y: 10.0 }));
-        assert!(w.is_lively());
+        assert!(w.is_turning());
     }
 
     #[test]
@@ -1013,6 +1025,32 @@ mod tests {
         let sum = |l: &Ledge| l.pile.heights().iter().sum::<f32>();
         let (upper, lower) = (sum(&w.ledges()[0]), sum(&w.ledges()[1]));
         assert!(lower > upper * 0.25, "{lower} of {upper}");
+    }
+
+    #[test]
+    fn a_burst_nearby_does_not_push_a_ball_through_its_window() {
+        for away in [50.0, 60.0] {
+            let mut w = World::new(1000.0, 800.0, 5);
+            w.set_edges(&[edge(1, 100.0, 900.0, 500.0)], DT);
+            ball(&mut w, 400.0, 480.0, 14.0);
+            run(&mut w, 1.0);
+            ball(&mut w, 400.0 + away, 220.0, 34.0);
+            run(&mut w, 2.5);
+            assert!(w.bodies().iter().any(|b| b.on == Some(1) && b.parts[0] < 20.0), "{away}");
+        }
+    }
+
+    #[test]
+    fn a_turning_head_is_not_a_reason_to_hurry() {
+        let mut w = world();
+        ball(&mut w, 300.0, 770.0, 20.0);
+        run(&mut w, 2.0);
+        let top = w.bodies()[0].at.y - 34.0;
+        ball(&mut w, 300.0, top, 14.0);
+        run(&mut w, 4.0);
+        assert!(w.bodies()[0].is_snowman());
+        w.step(DT, Some(Point { x: 900.0, y: 100.0 }));
+        assert!(w.is_turning() && !w.is_lively());
     }
 
     #[test]
