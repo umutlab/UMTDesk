@@ -86,12 +86,22 @@ impl Role {
 
     /// Guesses from the usual names in cursor packs, English or Turkish.
     pub fn guess(path: &Path) -> Option<Self> {
-        let name = path.file_stem()?.to_str()?.to_lowercase();
+        let stem = path.file_stem()?.to_str()?;
+        let mut spaced = String::new();
+        for c in stem.chars() {
+            if c.is_uppercase() && spaced.ends_with(char::is_lowercase) {
+                spaced.push(' '); // "BlueLink" is two words
+            }
+            spaced.push(c);
+        }
+        let spaced = spaced.to_lowercase();
+        let words: Vec<&str> = spaced.split(|c: char| !c.is_alphanumeric()).collect();
+        let name = stem.to_lowercase();
         let rules: [(&[&str], Self); 17] = [
-            (&["nwse", "diagonal1", "dgn1"], Self::SizeNWSE),
-            (&["nesw", "diagonal2", "dgn2"], Self::SizeNESW),
-            (&["vert", "_ns", "sizens"], Self::SizeNS),
-            (&["horz", "horiz", "_ew", "sizewe"], Self::SizeWE),
+            (&["nwse", "sizenwse", "diagonal1", "dgn1"], Self::SizeNWSE),
+            (&["nesw", "sizenesw", "diagonal2", "dgn2"], Self::SizeNESW),
+            (&["vert", "ns", "sizens"], Self::SizeNS),
+            (&["horz", "horiz", "ew", "sizewe"], Self::SizeWE),
             (&["move", "sizeall"], Self::SizeAll),
             (&["working", "appstarting", "background"], Self::AppStarting),
             (&["busy", "wait", "bekle"], Self::Wait),
@@ -110,7 +120,13 @@ impl Role {
         if name.contains("handwriting") {
             return Some(Self::NWPen);
         }
-        rules.iter().find(|(words, _)| words.iter().any(|w| name.contains(w))).map(|r| r.1)
+        // Short words are found in many others, like "pin" in "spinning".
+        let matches = |rule: &&str| match rule.len() {
+            0..=3 => words.contains(rule),
+            4 => words.iter().any(|w| w.starts_with(rule)),
+            _ => name.contains(rule),
+        };
+        rules.iter().find(|(names, _)| names.iter().any(&matches)).map(|r| r.1)
     }
 }
 
@@ -590,6 +606,13 @@ mod tests {
         ] {
             assert_eq!(Role::guess(Path::new(name)), Some(role), "{name}");
         }
-        assert_eq!(Role::guess(Path::new("kedi.png")), None);
+        for name in ["kedi.png", "Spinning.ani", "penguin.png", "open.cur", "context.cur", "shand.cur"] {
+            assert_eq!(Role::guess(Path::new(name)), None, "{name}");
+        }
+        for (name, role) in
+            [("Pin.cur", Role::Pin), ("aero_pen.cur", Role::NWPen), ("BlueLink.cur", Role::Hand)]
+        {
+            assert_eq!(Role::guess(Path::new(name)), Some(role), "{name}");
+        }
     }
 }

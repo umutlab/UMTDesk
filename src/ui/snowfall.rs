@@ -1,13 +1,13 @@
 //! Snow falling behind the contents of the settings window.
 
-use crate::snow::{ATLAS, CELL, Flake, Flakes, Pile};
+use crate::snow::{ATLAS, CELL, FLAKE, Flake, Flakes, LANDED, Pile};
 use eframe::egui::*;
 use std::time::Duration;
 
 /// Lower than the page margin, so that the snow never covers a control.
 const DEPTH: f32 = 15.0;
 const FRAME: Duration = Duration::from_millis(33);
-const SNOW: Color32 = Color32::from_rgb(0xDD, 0xE6, 0xF0);
+const SNOW: Color32 = Color32::from_rgb(0xEB, 0xEB, 0xE8);
 
 #[derive(Default)]
 pub struct Snowfall {
@@ -30,7 +30,13 @@ impl Snowfall {
         // Without the focus the picture stands still and costs nothing.
         let (focused, dt) = ui.input(|i| (i.focused, i.stable_dt.min(0.1)));
         if focused {
-            flakes.step(dt, size.x, size.y, pile);
+            flakes.step(dt, size.x, |f, _| {
+                let down = f.y > size.y - pile.height(f.x);
+                if down {
+                    pile.snow(f.x, LANDED.0, LANDED.1 / 2.0);
+                }
+                down
+            });
             pile.relax();
             ui.ctx().request_repaint_after(FRAME);
         }
@@ -52,11 +58,11 @@ impl Snowfall {
 fn add(mesh: &mut Mesh, f: &Flake, origin: Pos2, atlas: Vec2) {
     let mut one = Mesh::with_texture(mesh.texture_id);
     let at = origin + vec2(f.x, f.y);
-    // The small copies of the flakes; see `render::ATLAS`.
-    let from = Rect::from_min_size(pos2(f.sprite as f32 * 32.0, 96.0), Vec2::splat(32.0));
+    let side = FLAKE as f32;
+    let from = Rect::from_min_size(pos2(f.sprite as f32 * side, 0.0), Vec2::splat(side));
     let uv =
         Rect::from_min_max((from.min.to_vec2() / atlas).to_pos2(), (from.max.to_vec2() / atlas).to_pos2());
-    let tint = Color32::WHITE.gamma_multiply(f.alpha * 0.5);
+    let tint = Color32::WHITE.gamma_multiply(f.alpha * 0.8);
     one.add_rect_with_uv(Rect::from_center_size(at, Vec2::splat(f.size)), uv, tint);
     one.rotate(emath::Rot2::from_angle(f.angle), at);
     mesh.append(one);

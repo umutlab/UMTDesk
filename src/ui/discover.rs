@@ -10,6 +10,7 @@ use eframe::egui::{self, *};
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -21,7 +22,7 @@ const WORKERS: usize = 4;
 
 enum Job {
     Search { generation: u32, url: String },
-    Thumb { id: String, url: String },
+    Thumb { generation: u32, id: String, url: String },
     Download { item: Remote, dest: PathBuf },
 }
 
@@ -46,6 +47,8 @@ pub struct State {
     text: String,
     /// Raised with every new search, so that late answers to old ones are ignored.
     generation: u32,
+    /// The same number, for the threads.
+    newest: Arc<AtomicU32>,
     page: u32,
     items: Vec<Remote>,
     more: bool,
@@ -66,6 +69,7 @@ impl State {
             category: Some(Category::Gaming),
             text: String::new(),
             generation: 0,
+            newest: Arc::default(),
             page: 0,
             items: Vec::new(),
             more: false,
@@ -77,12 +81,13 @@ impl State {
     }
 
     fn send(&mut self, job: Job) {
-        let jobs = self.jobs.get_or_insert_with(|| start_workers(&self.ctx, &self.events.0));
+        let jobs = self.jobs.get_or_insert_with(|| start_workers(&self.ctx, &self.events.0, &self.newest));
         let _ = jobs.send(job);
     }
 
     fn restart(&mut self) {
         self.generation += 1;
+        self.newest.store(self.generation, Ordering::Relaxed);
         self.page = 0;
         self.items.clear();
         self.thumbs.clear();
@@ -124,16 +129,30 @@ impl State {
     }
 }
 
+/// Whether nobody is interested in the answer any more.
+fn is_stale(job: &Job, newest: &AtomicU32) -> bool {
+    match job {
+        Job::Search { generation, .. } | Job::Thumb { generation, .. } => {
+            *generation != newest.load(Ordering::Relaxed)
+        }
+        Job::Download { .. } => false,
+    }
+}
+
 /// The threads end by themselves when the window, and with it the sender, is gone.
-fn start_workers(ctx: &Context, events: &Sender<Event>) -> Sender<Job> {
+fn start_workers(ctx: &Context, events: &Sender<Event>, newest: &Arc<AtomicU32>) -> Sender<Job> {
     let (tx, rx) = channel::<Job>();
     let rx = Arc::new(Mutex::new(rx));
     for _ in 0..WORKERS {
         let (rx, events, ctx) = (Arc::clone(&rx), events.clone(), ctx.clone());
+        let newest = Arc::clone(newest);
         thread::spawn(move || {
             loop {
                 let job = rx.lock().unwrap_or_else(PoisonError::into_inner).recv();
                 let Ok(job) = job else { return };
+                if is_stale(&job, &newest) {
+                    continue;
+                }
                 if events.send(run(job)).is_err() {
                     return;
                 }
@@ -150,7 +169,7 @@ fn run(job: Job) -> Event {
             let result = net::get(&url, MAX_JSON).and_then(|b| gallery::parse(&b).ok_or(NetError::Server));
             Event::Found { generation, result }
         }
-        Job::Thumb { id, url } => {
+        Job::Thumb { id, url, .. } => {
             let image = net::get(&url, MAX_THUMB).ok().and_then(|bytes| decode(&bytes));
             Event::Thumb { id, image }
         }
@@ -306,7 +325,8 @@ impl App {
         }
         if !self.discover.thumbs.contains_key(&item.id) {
             self.discover.thumbs.insert(item.id.clone(), None);
-            self.discover.send(Job::Thumb { id: item.id.clone(), url: item.thumb.clone() });
+            let generation = self.discover.generation;
+            self.discover.send(Job::Thumb { generation, id: item.id.clone(), url: item.thumb.clone() });
         }
         ui.painter().rect_filled(rect, RADIUS, SURFACE);
         if let Some(Some(texture)) = self.discover.thumbs.get(&item.id) {
@@ -393,6 +413,15 @@ mod tests {
     }
 
     #[test]
+    fn pictures_of_an_older_search_are_not_loaded_any_more() {
+        let newest = AtomicU32::new(3);
+        let job = |generation| Job::Thumb { generation, id: "a".into(), url: String::new() };
+        assert!(is_stale(&job(2), &newest) && !is_stale(&job(3), &newest));
+        let search = Job::Search { generation: 2, url: String::new() };
+        assert!(is_stale(&search, &newest), "nobody waits for its answer either");
+    }
+
+    #[test]
     fn a_failed_page_keeps_what_is_shown_and_can_be_retried() {
         let mut state = State::new(Context::default());
         state.found(0, Ok(page(&["a"])));
@@ -408,7 +437,8 @@ mod tests {
         let page = result.unwrap();
         assert!(page.items.len() > 10 && page.more, "{} items", page.items.len());
         let item = page.items[0].clone();
-        let Event::Thumb { image, .. } = run(Job::Thumb { id: item.id.clone(), url: item.thumb.clone() })
+        let Event::Thumb { image, .. } =
+            run(Job::Thumb { generation: 1, id: item.id.clone(), url: item.thumb.clone() })
         else {
             panic!()
         };

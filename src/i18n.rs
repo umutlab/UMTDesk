@@ -114,6 +114,10 @@ pub struct Strings {
     pub snow_man: &'static str,
     pub snow_man_hint: &'static str,
     pub snow_light: &'static str,
+    pub snow_windows: &'static str,
+    pub snow_windows_hint: &'static str,
+    pub snow_fields: &'static str,
+    pub snow_fields_hint: &'static str,
 }
 
 static TR: Strings = Strings {
@@ -224,10 +228,14 @@ static TR: Strings = Strings {
     snow_ball: "Kartopu yap",
     snow_ball_hint: "Görev çubuğunda biriken kara basılı tut ve sürükle. Kar topladıkça büyür.",
     snow_throw: "Taşı ya da fırlat",
-    snow_throw_hint: "Topu tutup istediğin yere götür. Hızlıca bırakırsan uçar.",
+    snow_throw_hint: "Topu tutup istediğin yere götür. Hızlıca bırakırsan uçar, yüksekten bırakırsan yere çarpınca dağılır.",
     snow_man: "Kardan adam yap",
-    snow_man_hint: "Bir topu diğerinin üstüne bırak. Üçüncüsü onu büyütür.",
-    snow_light: "Üstünü bir program kaplayınca kar durur. Biriken karı saatin yanındaki simgeden temizleyebilirsin.",
+    snow_man_hint: "Bir topu diğerinin üstüne yavaşça bırak. Üçüncüsüyle atkısı da olur. Başı imlecini izler.",
+    snow_light: "Tam ekran oyun ve filmlerde kar durur. Biriken karı saatin yanındaki simgeden temizleyebilirsin.",
+    snow_windows: "Pencerelerin üstüne de",
+    snow_windows_hint: "Kar pencerelerin önünden yağar, üst kenarlarında birikir",
+    snow_fields: "Yazı kutusuna da",
+    snow_fields_hint: "Yazdığın kutunun üstünde birikir. Yazdıkların okunmaz",
 };
 
 static EN: Strings = Strings {
@@ -338,10 +346,14 @@ static EN: Strings = Strings {
     snow_ball: "Make a snowball",
     snow_ball_hint: "Hold the left button on the snow above the taskbar and drag. It grows as it rolls.",
     snow_throw: "Carry it or throw it",
-    snow_throw_hint: "Pick a ball up and take it anywhere. Let go while moving and it flies.",
+    snow_throw_hint: "Pick a ball up and take it anywhere. Let go while moving and it flies; dropped from high up it bursts.",
     snow_man: "Build a snowman",
-    snow_man_hint: "Drop one ball on another. A third makes it taller.",
-    snow_light: "Snow stops while a program covers it. Clear it from the icon next to the clock.",
+    snow_man_hint: "Put one ball gently on another. With a third it gets a scarf. Its head follows your pointer.",
+    snow_light: "Snow stops for full screen games and films. Clear it from the icon next to the clock.",
+    snow_windows: "On windows too",
+    snow_windows_hint: "Falls in front of them and settles on their tops",
+    snow_fields: "On text boxes too",
+    snow_fields_hint: "Settles on the box you type in. Your text is never read",
 };
 
 pub fn strings() -> &'static Strings {

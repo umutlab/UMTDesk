@@ -101,7 +101,14 @@ pub fn primary_button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
 
 /// A full-width settings row; the whole row is the click target.
 pub fn switch_row(ui: &mut Ui, on: &mut bool, title: &str, hint: Option<&str>) -> bool {
-    let height = if hint.is_some() { 50.0 } else { 38.0 };
+    let width = ui.available_width() - 54.0;
+    let lay = |text: &str, size: f32, color| {
+        ui.painter().layout(text.into(), FontId::proportional(size), color, width.max(20.0))
+    };
+    let title_text = lay(title, 14.0, TEXT);
+    let hint_text = hint.map(|hint| lay(hint, 12.5, MUTED));
+    let text_height = title_text.size().y + hint_text.as_ref().map_or(0.0, |h| h.size().y + 1.0);
+    let height = (text_height + 12.0).max(38.0);
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     if response.clicked() {
         *on = !*on;
@@ -115,19 +122,11 @@ pub fn switch_row(ui: &mut Ui, on: &mut bool, title: &str, hint: Option<&str>) -
     let knob = pos2(lerp(track.left() + 11.0..=track.right() - 11.0, t), track.center().y);
     p.circle_filled(knob, 7.0, MUTED.lerp_to_gamma(ON_ACCENT, t));
 
-    let width = rect.width() - 54.0;
-    let draw = |y: f32, text: &str, font: FontId, color: Color32| {
-        let mut job = text::LayoutJob::simple_singleline(text.into(), font, color);
-        job.wrap = text::TextWrapping::truncate_at_width(width);
-        let galley = ui.painter().layout_job(job);
-        let at = pos2(rect.left(), y - galley.size().y / 2.0);
-        ui.painter().galley(at, galley, color);
-    };
-    if let Some(hint) = hint {
-        draw(rect.center().y - 9.0, title, FontId::proportional(14.0), TEXT);
-        draw(rect.center().y + 10.0, hint, FontId::proportional(12.5), MUTED);
-    } else {
-        draw(rect.center().y, title, FontId::proportional(14.0), TEXT);
+    let at = pos2(rect.left(), rect.center().y - text_height / 2.0);
+    let below = at + vec2(0.0, title_text.size().y + 1.0);
+    p.galley(at, title_text, TEXT);
+    if let Some(hint) = hint_text {
+        p.galley(below, hint, MUTED);
     }
     focus_ring(ui, &response, rect);
     response.widget_info(|| WidgetInfo::selected(Role::Switch, true, *on, title));

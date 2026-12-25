@@ -80,6 +80,10 @@ pub struct Config {
     pub limit_30fps: bool,
     pub snow: SnowMode,
     pub app_snow: bool,
+    /// Snow falls in front of windows too and stays on them.
+    pub snow_windows: bool,
+    /// And on the text box being typed in.
+    pub snow_fields: bool,
     pub cursors: Vec<PathBuf>,
     /// The cursors from before UMTDesk first changed them.
     pub cursor_backup: Option<Snapshot>,
@@ -95,6 +99,8 @@ impl Default for Config {
             limit_30fps: false,
             snow: SnowMode::Auto,
             app_snow: true,
+            snow_windows: true,
+            snow_fields: true,
             cursors: Vec::new(),
             cursor_backup: None,
         }

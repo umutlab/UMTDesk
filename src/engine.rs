@@ -9,7 +9,7 @@ use crate::media::Result;
 use crate::monitors::{self, Monitor};
 use crate::platform::{self, ENGINE_CLASS, InstanceLock};
 use crate::player::{Player, Target};
-use crate::snow::Snow;
+use crate::snow::{Options, Snow};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
@@ -177,6 +177,9 @@ struct Engine {
     scenes: BTreeMap<PathBuf, Scene>,
     failures: BTreeMap<PathBuf, Failure>,
     snow: Option<Snow>,
+    /// What the snow was last told.
+    snow_place: (Vec<Monitor>, Options),
+    snow_started: Instant,
     snow_failures: u32,
     snow_retry: Instant,
     user_paused: bool,
@@ -252,6 +255,8 @@ pub fn run() -> Result<()> {
         scenes: BTreeMap::new(),
         failures: BTreeMap::new(),
         snow: None,
+        snow_place: (Vec::new(), Options { windows: false, fields: false }),
+        snow_started: Instant::now(),
         snow_failures: 0,
         snow_retry: Instant::now(),
         user_paused: false,
@@ -485,13 +490,21 @@ impl Engine {
             self.snow = None;
             return;
         }
-        let monitors = monitors::list();
-        if monitors.is_empty() || self.snow.as_ref().is_some_and(|s| s.monitors() == monitors) {
+        if self.snow.is_some() && self.snow_started.elapsed() > Duration::from_secs(60) {
+            // A long healthy run means that a later problem is a new one.
+            self.snow_failures = 0;
+        }
+        let options = Options { windows: self.config.snow_windows, fields: self.config.snow_fields };
+        let place = (monitors::list(), options);
+        if place.0.is_empty() || self.snow.is_some() && self.snow_place == place {
             return;
         }
-        self.snow = None;
-        if self.snow_retry <= Instant::now() {
-            self.snow = Some(Snow::start(monitors));
+        self.snow_place = place.clone();
+        if let Some(snow) = &self.snow {
+            snow.change(place.0, place.1);
+        } else if self.snow_retry <= Instant::now() {
+            self.snow = Some(Snow::start(place.0, place.1));
+            self.snow_started = Instant::now();
         }
     }
 
@@ -503,7 +516,7 @@ impl Engine {
             || self.locked
             || self.display_off
             || (self.config.pause_on_battery && on_battery());
-        let look = self.config.pause_when_covered || self.snow.is_some();
+        let look = self.config.pause_when_covered && !self.scenes.is_empty();
         let covers = if !resting && look { covering_windows() } else { Vec::new() };
         // The work area, because a maximised window leaves only the taskbar free.
         let now = monitors::list();
@@ -519,9 +532,7 @@ impl Engine {
             scene.player.set_limit(self.config.limit_30fps);
         }
         if let Some(snow) = &self.snow {
-            let shown = |m: &Monitor| !resting && !is_hidden(m.work, &covers);
-            let bits = snow.monitors().iter().enumerate().take(64);
-            snow.set_visible(bits.filter(|(_, m)| shown(m)).fold(0, |mask, (i, _)| mask | 1 << i));
+            snow.set_resting(resting); // it looks for itself what is covered
         }
         if let Some(desktop) = self.desktop {
             let ours: Vec<HWND> = self.scenes.values().flat_map(|s| s.windows.iter().copied()).collect();

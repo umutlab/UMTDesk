@@ -41,7 +41,9 @@ static AGENT: LazyLock<Agent> = LazyLock::new(|| {
         .max_redirects(0) // followed below, where the host is checked again
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(300)))
+        // No limit for the whole: a big film may take long, as long as something arrives.
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
         .user_agent(concat!("UMTDesk/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()

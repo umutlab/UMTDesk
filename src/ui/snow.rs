@@ -47,6 +47,10 @@ impl App {
         };
         ui.add(Label::new(RichText::new(hint).small().color(MUTED)).wrap());
         ui.add_space(8.0);
+        changed |= switch_row(ui, &mut self.config.snow_windows, s.snow_windows, Some(s.snow_windows_hint));
+        if self.config.snow_windows {
+            changed |= switch_row(ui, &mut self.config.snow_fields, s.snow_fields, Some(s.snow_fields_hint));
+        }
         changed |= switch_row(ui, &mut self.config.app_snow, s.snow_app, Some(s.snow_app_hint));
         if changed {
             self.save_and_notify();

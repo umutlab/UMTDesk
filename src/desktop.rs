@@ -130,7 +130,27 @@ pub fn covering_windows() -> Vec<Rect> {
     out
 }
 
-fn opaque_bounds(hwnd: HWND) -> Option<Rect> {
+/// Whether the window belongs to the desktop itself: wallpaper and icons.
+pub fn is_desktop(hwnd: HWND) -> bool {
+    let class = class_of(hwnd);
+    // SAFETY: read-only queries.
+    unsafe {
+        IsWindowVisible(hwnd).as_bool()
+            && (class == "Progman"
+                || class == "WorkerW"
+                    && FindWindowExW(Some(hwnd), None, w!("SHELLDLL_DefView"), None).is_ok())
+    }
+}
+
+fn class_of(hwnd: HWND) -> String {
+    let mut class = [0u16; 64];
+    // SAFETY: the buffer's length is passed along.
+    let len = unsafe { GetClassNameW(hwnd, &mut class) };
+    from_wide(&class[..usize::try_from(len).unwrap_or(0)])
+}
+
+/// Where a window hides everything behind it; `None` for those that are not opaque.
+pub fn opaque_bounds(hwnd: HWND) -> Option<Rect> {
     // SAFETY: read-only queries; the window may vanish at any time, which only yields errors.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
@@ -152,10 +172,10 @@ fn opaque_bounds(hwnd: HWND) -> Option<Rect> {
         if cloaked != 0 {
             return None;
         }
-        let mut class = [0u16; 64];
-        let len = GetClassNameW(hwnd, &mut class);
-        let class = from_wide(&class[..usize::try_from(len).unwrap_or(0)]);
-        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        if matches!(
+            class_of(hwnd).as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        ) {
             return None;
         }
         let mut r = RECT::default();

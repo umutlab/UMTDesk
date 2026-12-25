@@ -10,7 +10,10 @@
 - **Duvar kâğıdı:** Kendi fotoğrafını, GIF'ini ya da MP4 videonu masaüstüne koyar. Her ekrana ayrı seçebilirsin.
 - **Keşfet:** Oyun, anime, doğa, uzay, araba ve yılbaşı kategorilerinde internetten duvar kâğıdı bulur.
 - **Fare imleci:** `.cur`, `.ani` ya da `.png` dosyanı imleç yapar. Eski imleçlerin saklanır, tek tıkla geri gelir.
-- **Kar:** Kışın masaüstüne kar yağar ve görev çubuğunun üstünde birikir. Kara basılı tutup sürükleyince kartopu olur. Topları üst üste koyunca kardan adam olur.
+- **Kar:** Kışın masaüstüne kar yağar. Görev çubuğunda, pencerelerin üstünde ve yazı yazdığın kutunun kenarında birikir.
+  - Kara basılı tutup sürükleyince kartopu olur. Yüksekten bırakırsan yere çarpınca dağılır.
+  - İki topu üst üste koyunca kardan adam olur, üçüncüsüyle atkı takar. Başı fare imlecini izler.
+  - Pencereyi taşıyınca kar onunla gelir, hızlı sallayınca ya da kapatınca dökülür.
 
 ## Kurulum
 
@@ -22,13 +25,13 @@ UMTwallpaper kullanıyorsan ayarların ilk açılışta kendiliğinden gelir.
 
 ## Bilgisayarı yorar mı?
 
-Masaüstünü bir program ya da oyun kapladığında kar ve videolar durur. Ayar penceresini kapatınca yalnızca küçük bir arka plan işlemi kalır.
+Tam ekran oyun ya da film açılınca kar durur. Masaüstü tamamen örtülünce videolar da durur. Ayar penceresini kapatınca yalnızca küçük bir arka plan işlemi kalır.
 
-@@OLCUM_TR@@
+Kar iki ekrana yağarken bir işlemci çekirdeğinin yaklaşık %7–10'unu ve 20–30 MB bellek kullanır (12 iş parçacıklı bir bilgisayarda ölçüldü). Kar kapalıyken arka plan işlemi %0 işlemci ve 2 MB bellek kullanır.
 
 ## Gizlilik
 
-İnternete yalnızca Keşfet sayfası bağlanır: fotoğraflar için wallhaven.cc, hareketli duvar kâğıtları için GitHub. Hesap, reklam ve izleme yoktur. Fotoğrafların hakları sahiplerinindir; her birinin kaynağı programda açılabilir.
+İnternete yalnızca Keşfet sayfası bağlanır: fotoğraflar için wallhaven.cc, hareketli duvar kâğıtları için GitHub. Hesap, reklam ve izleme yoktur. Karın yazı kutusuna düşmesi için Windows'tan yalnızca kutunun yeri sorulur; yazdıkların okunmaz. Bunu Kar sayfasından kapatabilirsin. Fotoğrafların hakları sahiplerinindir; her birinin kaynağı programda açılabilir.
 
 ---
 
@@ -37,15 +40,15 @@ Masaüstünü bir program ya da oyun kapladığında kar ve videolar durur. Ayar
 - **Wallpaper:** use your own photo, GIF or MP4, with a different one on each screen.
 - **Discover:** find wallpapers online by category: gaming, anime, nature, space, cars and Christmas.
 - **Mouse cursor:** turn a `.cur`, `.ani` or `.png` file into your cursor. Your old cursors are kept and come back with one click.
-- **Snow:** in winter it snows on your desktop and piles up on the taskbar. Hold and drag the snow to make a snowball, and stack balls to build a snowman.
+- **Snow:** in winter it snows on your desktop. Snow settles on the taskbar, on top of windows and on the box you are typing in. Hold and drag it to make a snowball; dropped from high up, it bursts. Two stacked balls make a snowman and a third adds a scarf. Its head follows your pointer.
 
 Download `UMTDesk.exe` from the [latest release](https://github.com/umutlab/UMTDesk/releases/latest) and open it. There is nothing to install and no administrator rights are needed. It runs on 64-bit Windows 10 and 11. The program is not signed, so Windows may show a warning the first time; `SHA256SUMS.txt` lets you check the file.
 
-Snow and videos stop while a program or a game covers the desktop.
+Snow stops for full-screen games and films, and videos stop while the desktop is covered.
 
-@@OLCUM_EN@@
+While it snows on two screens, the app uses about 7–10% of one processor core and 20–30 MB of memory (measured on a PC with 12 threads). With snow off, the background process uses 0% and 2 MB.
 
-Only the Discover page uses the internet: wallhaven.cc for photos and GitHub for moving wallpapers. There are no accounts, ads or tracking. Photos belong to their owners, and the app links to the source of each one.
+Only the Discover page uses the internet: wallhaven.cc for photos and GitHub for moving wallpapers. There are no accounts, ads or tracking. To let snow settle on a text box, the app asks Windows only where the box is, never what is in it. You can turn this off on the Snow page. Photos belong to their owners, and the app links to the source of each one.
 
 ### Build
 
