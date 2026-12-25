@@ -231,6 +231,16 @@ pub fn show_in_folder(path: PathBuf) {
     });
 }
 
+/// Opens a page in the default browser. Only our known https hosts are accepted.
+pub fn open_page(url: &str) {
+    if crate::net::allowed(url) {
+        // SAFETY: strings outlive the call.
+        unsafe {
+            ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
+        }
+    }
+}
+
 pub fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }

@@ -3,11 +3,13 @@
 mod config;
 mod desktop;
 mod engine;
+mod gallery;
 mod geometry;
 mod gfx;
 mod i18n;
 mod media;
 mod monitors;
+mod net;
 mod platform;
 mod player;
 mod ui;

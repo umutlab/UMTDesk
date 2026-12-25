@@ -172,3 +172,27 @@ pub fn cross(p: &Painter, center: Pos2, size: f32, color: Color32) {
     p.line_segment([center + egui::vec2(-size, -size), center + egui::vec2(size, size)], s);
     p.line_segment([center + egui::vec2(-size, size), center + egui::vec2(size, -size)], s);
 }
+
+pub fn check(p: &Painter, center: Pos2, size: f32, color: Color32) {
+    let s = Stroke::new(2.0, color);
+    let corner = center + egui::vec2(-size * 0.25, size * 0.7);
+    p.line_segment([center + egui::vec2(-size, 0.0), corner], s);
+    p.line_segment([corner, center + egui::vec2(size, -size * 0.7)], s);
+}
+
+/// A small rounded choice. Returns whether it was clicked while not selected.
+pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> bool {
+    let ink = if selected { BG } else { TEXT };
+    let galley = ui.painter().layout_no_wrap(label.into(), FontId::proportional(13.0), ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 26.0, 32.0), Sense::click());
+    let fill = match (selected, response.hovered()) {
+        (true, _) => TEXT,
+        (false, true) => HOVER,
+        (false, false) => RAISED,
+    };
+    ui.painter().rect_filled(rect, 16.0, fill);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
+    focus_ring(ui, &response, rect.shrink(2.0));
+    response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, selected, label));
+    response.on_hover_cursor(CursorIcon::PointingHand).clicked() && !selected
+}

@@ -1,7 +1,7 @@
 //! The wallpaper page: library, screens and performance settings.
 
 use super::theme::*;
-use super::{App, Item, TILE};
+use super::{App, Item, TILE, View};
 use crate::geometry::{self, Fit, place};
 use crate::platform;
 use eframe::egui::*;
@@ -11,9 +11,20 @@ use std::path::Path;
 impl App {
     // ------------------------------------------------------------ library
 
-    pub(super) fn library(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new(self.s.library).font(bold(20.0)));
+    pub(super) fn wallpapers(&mut self, ui: &mut Ui) {
+        ui.scope(|ui| {
+            ui.set_max_width(260.0);
+            let choices = [(View::Library, self.s.library), (View::Discover, self.s.discover)];
+            segmented(ui, &mut self.view, &choices);
+        });
         ui.add_space(4.0);
+        match self.view {
+            View::Library => self.library(ui),
+            View::Discover => self.discover(ui),
+        }
+    }
+
+    pub(super) fn library(&mut self, ui: &mut Ui) {
         if self.config.library.is_empty() {
             self.empty(ui);
             return;
@@ -301,7 +312,7 @@ impl App {
 }
 
 /// Paints `texture` into `rect` the way the engine would fit it on a surface of size `real`.
-fn paint_media(ui: &Ui, texture: &TextureHandle, rect: Rect, real: Vec2, fit: Fit, radius: f32) {
+pub(super) fn paint_media(ui: &Ui, texture: &TextureHandle, rect: Rect, real: Vec2, fit: Fit, radius: f32) {
     let [w, h] = texture.resolution();
     let (w, h) = (w as f32, h as f32);
     // Work at a higher resolution than the thumbnail, so rounding does not show.

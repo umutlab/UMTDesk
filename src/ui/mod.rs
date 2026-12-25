@@ -1,5 +1,6 @@
 //! The settings window. It lives in its own process, so closing it frees everything.
 
+mod discover;
 mod loader;
 mod theme;
 mod wallpaper;
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use theme::*;
+use wallpaper::paint_media;
 
 const TOAST: Duration = Duration::from_secs(5);
 const TILE: Vec2 = vec2(188.0, 142.0);
@@ -24,6 +26,13 @@ enum Item {
     Loading,
     Ready(Option<TextureHandle>),
     Failed(&'static str),
+}
+
+/// What the wallpaper page shows next to the screens.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Library,
+    Discover,
 }
 
 struct Toast {
@@ -47,6 +56,8 @@ struct App {
     picked: (Sender<Vec<PathBuf>>, Receiver<Vec<PathBuf>>),
     autostart: bool,
     toast: Option<Toast>,
+    view: View,
+    discover: discover::State,
 }
 
 pub fn run() -> eframe::Result {
@@ -91,6 +102,8 @@ impl App {
             picked: channel(),
             autostart: platform::autostart_enabled(),
             toast: None,
+            view: View::Library,
+            discover: discover::State::new(ctx.clone()),
             config,
         };
         let known: Vec<PathBuf> =
@@ -229,6 +242,7 @@ impl App {
             };
             self.items.insert(done.path, item);
         }
+        self.receive_discover(ctx);
         while let Ok(files) = self.picked.1.try_recv() {
             self.add(files);
         }
@@ -295,7 +309,7 @@ impl eframe::App for App {
             });
         CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::same(20)))
-            .show(ui, |ui| self.library(ui));
+            .show(ui, |ui| self.wallpapers(ui));
         self.overlays(&ctx);
     }
 }
