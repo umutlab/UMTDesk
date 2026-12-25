@@ -158,7 +158,7 @@ fn run(job: Job) -> Event {
             let folder = dest.parent().map_or(Ok(()), std::fs::create_dir_all);
             let result = folder
                 .map_err(|_| NetError::Disk)
-                .and_then(|()| net::download(&item.full, &dest, MAX_FILE))
+                .and_then(|()| net::download(&item.full, &dest, MAX_FILE, item.sha256.as_deref()))
                 .map(|()| dest);
             Event::Saved { id: item.id, result }
         }
@@ -368,6 +368,7 @@ mod tests {
         let items = ids
             .iter()
             .map(|id| Remote {
+                sha256: None,
                 id: (*id).into(),
                 title: String::new(),
                 thumb: String::new(),

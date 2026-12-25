@@ -87,8 +87,9 @@ pub fn get(url: &str, limit: u64) -> Result<Vec<u8>, NetError> {
     read_limited(open(url)?, limit)
 }
 
-pub fn download(url: &str, dest: &Path, limit: u64) -> Result<(), NetError> {
-    save(open(url)?, dest, limit)
+/// `sha256` in lower-case hex, when the content is known in advance.
+pub fn download(url: &str, dest: &Path, limit: u64, sha256: Option<&str>) -> Result<(), NetError> {
+    save(open(url)?, dest, limit, sha256)
 }
 
 fn read_limited(from: impl Read, limit: u64) -> Result<Vec<u8>, NetError> {
@@ -98,14 +99,26 @@ fn read_limited(from: impl Read, limit: u64) -> Result<Vec<u8>, NetError> {
 }
 
 /// Writes to a sibling `.part` file, so that `dest` is always complete.
-fn save(from: impl Read, dest: &Path, limit: u64) -> Result<(), NetError> {
+fn save(from: impl Read, dest: &Path, limit: u64, sha256: Option<&str>) -> Result<(), NetError> {
     let part = dest.with_extension("part");
-    let result =
-        write_part(from, &part, limit).and_then(|()| fs::rename(&part, dest).map_err(|_| NetError::Disk));
+    let result = write_part(from, &part, limit)
+        .and_then(|()| verify(&part, sha256))
+        .and_then(|()| fs::rename(&part, dest).map_err(|_| NetError::Disk));
     if result.is_err() {
         let _ = fs::remove_file(&part);
     }
     result
+}
+
+fn verify(file: &Path, sha256: Option<&str>) -> Result<(), NetError> {
+    use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
+    let Some(expected) = sha256 else { return Ok(()) };
+    let content = fs::read(file).map_err(|_| NetError::Disk)?;
+    let mut hash = [0; 32];
+    // SAFETY: a built-in algorithm handle and buffers that outlive the call.
+    let done = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &content, &mut hash) };
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    if done.is_ok() && hex == expected { Ok(()) } else { Err(NetError::Refused) }
 }
 
 fn write_part(from: impl Read, part: &Path, limit: u64) -> Result<(), NetError> {
@@ -180,12 +193,24 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("umt-net-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let dest = dir.join("a.jpg");
-        assert_eq!(save(Broken(false), &dest, 100), Err(NetError::Offline));
-        assert_eq!(save(&b"too long"[..], &dest, 3), Err(NetError::TooLarge));
+        assert_eq!(save(Broken(false), &dest, 100, None), Err(NetError::Offline));
+        assert_eq!(save(&b"too long"[..], &dest, 3, None), Err(NetError::TooLarge));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
-        save(&b"ok"[..], &dest, 100).unwrap();
+        save(&b"ok"[..], &dest, 100, None).unwrap();
         assert_eq!(fs::read(&dest).unwrap(), b"ok");
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_changed_file_is_not_kept() {
+        let dir = std::env::temp_dir().join(format!("umt-sha-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (good, bad) = (dir.join("good.mp4"), dir.join("bad.mp4"));
+        let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(save(&b"abc"[..], &good, 10, Some(sum)), Ok(()));
+        assert_eq!(save(&b"abd"[..], &bad, 10, Some(sum)), Err(NetError::Refused));
+        assert!(good.exists() && !bad.exists() && !bad.with_extension("part").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 }

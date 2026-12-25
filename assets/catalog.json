@@ -9,7 +9,8 @@
   ],
   "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/aurora.mp4",
   "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/aurora.jpg",
-  "source": "https://github.com/umutlab/UMTDesk"
+  "source": "https://github.com/umutlab/UMTDesk",
+  "sha256": "beab22ccd854a08b33d17ab0fdd287cc7b70bb98f67ac48591a0ab46e3df5a53"
  },
  {
   "id": "umt-neon",
@@ -21,7 +22,8 @@
   ],
   "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/neon.mp4",
   "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/neon.jpg",
-  "source": "https://github.com/umutlab/UMTDesk"
+  "source": "https://github.com/umutlab/UMTDesk",
+  "sha256": "067c6b303691fa1ae2ab42d9b40ec2a6fd27eb174f86cbc7a47564626c858874"
  },
  {
   "id": "umt-waves",
@@ -33,7 +35,8 @@
   ],
   "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/waves.mp4",
   "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/waves.jpg",
-  "source": "https://github.com/umutlab/UMTDesk"
+  "source": "https://github.com/umutlab/UMTDesk",
+  "sha256": "f67ed3558545ac13461350885f8e901c66f235da15fbacdcde27dd465e94d311"
  },
  {
   "id": "umt-rain",
@@ -45,7 +48,8 @@
   ],
   "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/rain.mp4",
   "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/rain.jpg",
-  "source": "https://github.com/umutlab/UMTDesk"
+  "source": "https://github.com/umutlab/UMTDesk",
+  "sha256": "663e5e52c3640c06fb88c6d2c5e4645146bff9e073731574924674c17a9dcc8f"
  },
  {
   "id": "umt-warp",
@@ -57,7 +61,8 @@
   ],
   "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/warp.mp4",
   "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/warp.jpg",
-  "source": "https://github.com/umutlab/UMTDesk"
+  "source": "https://github.com/umutlab/UMTDesk",
+  "sha256": "6e6c5ba2e6aaa00d489fe4d63266688358c7b4d091a7d61efba4795e786fcd9a"
  },
  {
   "id": "umt-dunes",
@@ -69,6 +74,7 @@
   ],
   "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/dunes.mp4",
   "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/dunes.jpg",
-  "source": "https://github.com/umutlab/UMTDesk"
+  "source": "https://github.com/umutlab/UMTDesk",
+  "sha256": "dca047865236a18f7611a2ad76d99b9e9b7d6cf60682d31b1ececa22c853222c"
  }
 ]

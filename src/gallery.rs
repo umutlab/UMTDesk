@@ -40,6 +40,8 @@ pub struct Remote {
     /// The page that says who made it.
     pub source: String,
     pub size: (u32, u32),
+    /// Known for our own files.
+    pub sha256: Option<String>,
 }
 
 impl Remote {
@@ -132,6 +134,7 @@ pub fn parse(json: &[u8]) -> Option<Page> {
             full: e.path,
             source: e.url,
             size: (e.dimension_x, e.dimension_y),
+            sha256: None,
         })
         .collect();
     Some(Page { items, more: reply.meta.current_page < reply.meta.last_page })
@@ -152,6 +155,7 @@ fn filter_catalog(json: &[u8], category: Option<Category>, text: &str) -> Vec<Re
         full: String,
         thumb: String,
         source: String,
+        sha256: String,
     }
     let text = text.trim().to_lowercase();
     let entries: Vec<Entry> = serde_json::from_slice(json).unwrap_or_default();
@@ -171,6 +175,7 @@ fn filter_catalog(json: &[u8], category: Option<Category>, text: &str) -> Vec<Re
             full: e.full,
             source: e.source,
             size: e.size,
+            sha256: Some(e.sha256),
         })
         .collect()
 }
@@ -231,8 +236,8 @@ mod tests {
         let json = br#"[{"id":"aurora","title":"Kuzey","category":"nature","size":[1920,1080],
             "full":"https://github.com/umutlab/UMTDesk/releases/download/c/aurora.mp4",
             "thumb":"https://github.com/umutlab/UMTDesk/releases/download/c/aurora.jpg",
-            "source":"https://github.com/umutlab/UMTDesk"},
-            {"id":"bad","title":"x","category":"nature","size":[1,1],"full":"http://a/b.mp4","thumb":"","source":""}]"#;
+            "source":"https://github.com/umutlab/UMTDesk","sha256":"ab"},
+            {"id":"bad","title":"x","category":"nature","size":[1,1],"full":"http://a/b.mp4","thumb":"","source":"","sha256":""}]"#;
         assert_eq!(filter_catalog(json, None, "").len(), 1);
         assert_eq!(filter_catalog(json, Some(Category::Nature), "KUZ")[0].file_name(), "aurora.mp4");
         assert!(filter_catalog(json, Some(Category::Cars), "").is_empty());
