@@ -49,7 +49,7 @@ fn spawn(rng: &mut Rng, width: f32) -> Flake {
     Flake {
         x: rng.range(0.0, width),
         y: -rng.range(20.0, 60.0),
-        size: 11.0 + near * 21.0,
+        size: 15.0 + near * 21.0,
         angle: rng.range(0.0, std::f32::consts::TAU),
         sprite: (rng.unit() * SPRITES as f32) as usize % SPRITES,
         alpha: 0.75 + near * 0.25,
@@ -63,7 +63,7 @@ impl Flakes {
     /// Starts in an already snowing sky.
     pub fn new(width: f32, height: f32, seed: u32) -> Self {
         let mut rng = Rng::new(seed);
-        let count = (width * height / 16_000.0).clamp(20.0, 260.0) as usize;
+        let count = (width * height / 17_000.0).clamp(20.0, 260.0) as usize;
         let all = (0..count)
             .map(|_| {
                 let mut f = spawn(&mut rng, width);
@@ -90,8 +90,12 @@ impl Flakes {
             if f.y > floor - pile.height(f.x) {
                 if (0.0..width).contains(&f.x) {
                     // As wide as the flake, not a spike in one place.
-                    for side in [-0.35, 0.0, 0.35] {
-                        pile.deposit(f.x + side * f.size, f.size * f.size * 0.07);
+                    const PARTS: i32 = 12;
+                    for i in 0..PARTS {
+                        let side = (i as f32 + 0.5) / PARTS as f32 - 0.5;
+                        // Most in the middle, nothing at the ends.
+                        let share = f.size * f.size * 0.13 * (1.0 + (side * std::f32::consts::TAU).cos());
+                        pile.deposit(f.x + side * f.size * 2.4, share / PARTS as f32);
                     }
                 }
                 *f = spawn(&mut self.rng, width);
@@ -117,7 +121,9 @@ mod tests {
         assert!((3.0..40.0).contains(&mean), "a minute of snow is visible but not extreme: {mean}");
         let bare = pile.heights().iter().filter(|h| **h == 0.0).count();
         assert!(bare < pile.heights().len() / 20, "the ground is covered: {bare} bare cells");
+        let steepest = pile.heights().windows(2).map(|w| (w[0] - w[1]).abs()).fold(0.0, f32::max);
+        assert!(steepest < 2.0, "one flake does not leave a spike: {steepest}");
         assert_eq!(flakes.all.len(), count);
-        assert!(flakes.all.iter().all(|f| f.y <= 600.0 && f.sprite < SPRITES && f.size >= 9.0));
+        assert!(flakes.all.iter().all(|f| f.y <= 600.0 && f.sprite < SPRITES && f.size >= 15.0));
     }
 }

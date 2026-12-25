@@ -240,12 +240,22 @@ fn encode_cur(image: &RgbaImage, tip: Tip) -> Vec<u8> {
 
 /// Draws the cursor file at `size`, or `None` when Windows cannot load it.
 pub fn preview(path: &Path, size: u32) -> Option<RgbaImage> {
+    let name = HSTRING::from(path);
     let side = size as i32;
-    // SAFETY: every handle is released before returning; `bits` points at size*size
+    // SAFETY: the loaded cursor is destroyed after drawing.
+    unsafe {
+        let cursor = HCURSOR(LoadImageW(None, &name, IMAGE_CURSOR, side, side, LR_LOADFROMFILE).ok()?.0);
+        let image = draw(cursor, size);
+        let _ = DestroyCursor(cursor);
+        image
+    }
+}
+
+fn draw(cursor: HCURSOR, size: u32) -> Option<RgbaImage> {
+    let side = size as i32;
+    // SAFETY: `cursor` is valid; every other handle is released before returning; `bits` points at size*size
     // 32-bit pixels for as long as the bitmap lives.
     unsafe {
-        let name = HSTRING::from(path);
-        let cursor = HCURSOR(LoadImageW(None, &name, IMAGE_CURSOR, side, side, LR_LOADFROMFILE).ok()?.0);
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -278,9 +288,35 @@ pub fn preview(path: &Path, size: u32) -> Option<RgbaImage> {
             let _ = DeleteObject(bitmap.into());
         }
         let _ = DeleteDC(dc);
-        let _ = DestroyCursor(cursor);
         image
     }
+}
+
+/// The cursor Windows draws itself when a role has no file.
+pub fn preview_builtin(role: Role, size: u32) -> Option<RgbaImage> {
+    let name = match role {
+        Role::IBeam => IDC_IBEAM,
+        Role::Crosshair => IDC_CROSS,
+        _ => return None,
+    };
+    // SAFETY: a shared system cursor, which must not be destroyed.
+    draw(unsafe { LoadCursorW(None, name) }.ok()?, size)
+}
+
+/// Moves the visible part to the middle, for showing it in a list.
+pub fn centered(image: &RgbaImage) -> RgbaImage {
+    let (w, h) = image.dimensions();
+    let seen = image.enumerate_pixels().filter(|p| p.2.0[3] > 0).map(|(x, y, _)| (x, y));
+    let area = seen.fold(None, |a: Option<[u32; 4]>, (x, y)| {
+        let [l, t, r, b] = a.unwrap_or([x, y, x, y]);
+        Some([l.min(x), t.min(y), r.max(x), b.max(y)])
+    });
+    let Some([l, t, r, b]) = area else { return image.clone() };
+    let part = image::imageops::crop_imm(image, l, t, r - l + 1, b - t + 1).to_image();
+    let mut out = RgbaImage::new(w, h);
+    let at = (i64::from((w - part.width()) / 2), i64::from((h - part.height()) / 2));
+    image::imageops::replace(&mut out, &part, at.0, at.1);
+    out
 }
 
 /// The colour that gives `black` over black and `white` over white (both BGRA).
@@ -463,6 +499,27 @@ mod tests {
         assert_eq!((hotspot(&again, 32), hotspot(&again, 64)), ((16, 8), (32, 16)));
         assert_eq!(import(&cur, &dir.join("copy"), Tip::TopLeft).unwrap(), dir.join("copy").join("ok.cur"));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn roles_without_a_file_still_have_a_picture() {
+        for role in [Role::IBeam, Role::Crosshair] {
+            let image = preview_builtin(role, 64).expect("Windows draws it");
+            assert!(image.pixels().any(|p| p.0[3] > 200 && p.0[0] > 200), "visible on a dark page");
+        }
+    }
+
+    #[test]
+    fn list_pictures_are_centred() {
+        let mut image = RgbaImage::new(20, 20);
+        image.put_pixel(0, 0, Rgba([9, 9, 9, 255]));
+        image.put_pixel(3, 1, Rgba([9, 9, 9, 255]));
+        let out = centered(&image);
+        assert_eq!(
+            (out.dimensions(), out.get_pixel(8, 9).0[3], out.get_pixel(0, 0).0[3]),
+            ((20, 20), 255, 0)
+        );
+        assert_eq!(centered(&RgbaImage::new(4, 4)), RgbaImage::new(4, 4), "an empty picture is fine");
     }
 
     #[test]

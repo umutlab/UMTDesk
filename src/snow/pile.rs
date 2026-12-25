@@ -5,6 +5,8 @@ pub const CELL: f32 = 4.0;
 const CAP: f32 = 90.0;
 /// Steepest difference between neighbours before snow slides, about 35 degrees.
 const STEP: f32 = 0.7 * CELL;
+/// How much of any difference settles in one step, so that fresh snow evens out.
+const SETTLE: f32 = 0.004;
 
 pub struct Pile {
     heights: Vec<f32>,
@@ -30,6 +32,9 @@ impl Pile {
 
     /// Adds `area` square pixels of snow at `x`. What does not fit under the cap is lost.
     pub fn deposit(&mut self, x: f32, area: f32) {
+        if x < 0.0 || x > self.heights.len() as f32 * CELL {
+            return;
+        }
         let i = self.cell(x);
         self.heights[i] = (self.heights[i] + area / CELL).min(self.cap);
     }
@@ -60,11 +65,10 @@ impl Pile {
                 // Both directions in turn, or everything would drift to one side.
                 let i = if pass % 2 == 0 { n } else { last - 1 - n };
                 let d = self.heights[i] - self.heights[i + 1];
-                if d.abs() > STEP {
-                    let moved = (d.abs() - STEP) / 2.0 * d.signum();
-                    self.heights[i] -= moved;
-                    self.heights[i + 1] += moved;
-                }
+                let steep = (d.abs() - STEP).max(0.0) / 2.0 * d.signum();
+                let moved = steep + d * SETTLE;
+                self.heights[i] -= moved;
+                self.heights[i + 1] += moved;
             }
         }
     }

@@ -1,1 +1,74 @@
-[]
+[
+ {
+  "id": "umt-aurora",
+  "title": "Kuzey Işıkları · Aurora",
+  "category": "nature",
+  "size": [
+   1920,
+   1080
+  ],
+  "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/aurora.mp4",
+  "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/aurora.jpg",
+  "source": "https://github.com/umutlab/UMTDesk"
+ },
+ {
+  "id": "umt-neon",
+  "title": "Neon Yol · Neon Road",
+  "category": "gaming",
+  "size": [
+   1920,
+   1080
+  ],
+  "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/neon.mp4",
+  "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/neon.jpg",
+  "source": "https://github.com/umutlab/UMTDesk"
+ },
+ {
+  "id": "umt-waves",
+  "title": "Kâğıt Dalgalar · Paper Waves",
+  "category": "nature",
+  "size": [
+   1920,
+   1080
+  ],
+  "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/waves.mp4",
+  "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/waves.jpg",
+  "source": "https://github.com/umutlab/UMTDesk"
+ },
+ {
+  "id": "umt-rain",
+  "title": "Şehir Yağmuru · City Rain",
+  "category": "nature",
+  "size": [
+   1920,
+   1080
+  ],
+  "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/rain.mp4",
+  "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/rain.jpg",
+  "source": "https://github.com/umutlab/UMTDesk"
+ },
+ {
+  "id": "umt-warp",
+  "title": "Işık Hızı · Warp",
+  "category": "space",
+  "size": [
+   1920,
+   1080
+  ],
+  "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/warp.mp4",
+  "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/warp.jpg",
+  "source": "https://github.com/umutlab/UMTDesk"
+ },
+ {
+  "id": "umt-dunes",
+  "title": "Kum Tepeleri · Dunes",
+  "category": "nature",
+  "size": [
+   1920,
+   1080
+  ],
+  "full": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/dunes.mp4",
+  "thumb": "https://github.com/umutlab/UMTDesk/releases/download/wallpapers-1/dunes.jpg",
+  "source": "https://github.com/umutlab/UMTDesk"
+ }
+]

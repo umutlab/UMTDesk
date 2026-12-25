@@ -35,8 +35,22 @@ impl Default for State {
 
 impl State {
     fn picture(&mut self, ctx: &Context, path: &Path) -> Option<TextureHandle> {
+        self.load(ctx, path, || cursor::preview(path, PREVIEW))
+    }
+
+    fn builtin(&mut self, ctx: &Context, role: Role) -> Option<TextureHandle> {
+        let name = format!("builtin {role:?}");
+        self.load(ctx, Path::new(&name), || cursor::preview_builtin(role, PREVIEW))
+    }
+
+    fn load(
+        &mut self,
+        ctx: &Context,
+        path: &Path,
+        draw: impl FnOnce() -> Option<image::RgbaImage>,
+    ) -> Option<TextureHandle> {
         let load = || {
-            let image = cursor::preview(path, PREVIEW)?;
+            let image = cursor::centered(&draw()?);
             let side = PREVIEW as usize;
             let image = ColorImage::from_rgba_unmultiplied([side, side], &image);
             Some(ctx.load_texture(path.to_string_lossy(), image, TextureOptions::LINEAR))
@@ -271,7 +285,11 @@ impl App {
         let pending = self.cursor.pending.get(&role).cloned();
         let path = pending.clone().or_else(|| self.cursor.current().get(&role).cloned());
         let spot = egui::Rect::from_center_size(rect.left_center() + vec2(24.0, 0.0), vec2(28.0, 28.0));
-        if let Some(texture) = path.and_then(|p| self.cursor.picture(ui.ctx(), &p)) {
+        let texture = match path {
+            Some(path) => self.cursor.picture(ui.ctx(), &path),
+            None => self.cursor.builtin(ui.ctx(), role),
+        };
+        if let Some(texture) = texture {
             Image::new((texture.id(), spot.size())).paint_at(ui, spot);
         }
         let name = label(self.s, role);
