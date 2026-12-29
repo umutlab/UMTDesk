@@ -39,7 +39,6 @@ pub struct Remote {
     pub full: String,
     /// The page that says who made it.
     pub source: String,
-    pub size: (u32, u32),
     /// Known for our own files.
     pub sha256: Option<String>,
 }
@@ -133,7 +132,6 @@ pub fn parse(json: &[u8]) -> Option<Page> {
             thumb: e.thumbs.small,
             full: e.path,
             source: e.url,
-            size: (e.dimension_x, e.dimension_y),
             sha256: None,
         })
         .collect();
@@ -151,7 +149,6 @@ fn filter_catalog(json: &[u8], category: Option<Category>, text: &str) -> Vec<Re
         id: String,
         title: String,
         category: Category,
-        size: (u32, u32),
         full: String,
         thumb: String,
         source: String,
@@ -174,7 +171,6 @@ fn filter_catalog(json: &[u8], category: Option<Category>, text: &str) -> Vec<Re
             thumb: e.thumb,
             full: e.full,
             source: e.source,
-            size: e.size,
             sha256: Some(e.sha256),
         })
         .collect()
@@ -221,7 +217,6 @@ mod tests {
         let page = parse(json.as_bytes()).unwrap();
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].file_name(), "wallhaven-abc123.jpg");
-        assert_eq!(page.items[0].size, (1920, 1080));
         assert!(page.more);
     }
 

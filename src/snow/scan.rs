@@ -19,7 +19,6 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -234,7 +233,7 @@ fn focused_field(client: &IUIAutomation) -> Option<Field> {
         let framework =
             focused.CurrentFrameworkId().map(|f| String::from_utf16_lossy(&f)).unwrap_or_default();
         let web = (framework == "Chrome" || framework == "Gecko")
-            .then(|| GetDpiForWindow(window).max(96) as f32 / 96.0);
+            .then(|| crate::monitors::dpi_at(window).max(96) as f32 / 96.0);
         let mut chain = vec![from_win(focused.CurrentBoundingRectangle().ok()?)];
         let walker = client.ControlViewWalker().ok()?;
         let mut element = focused;

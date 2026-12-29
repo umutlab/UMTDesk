@@ -118,13 +118,14 @@ impl Config {
     /// Never fails: a damaged file is set aside and defaults are used.
     pub fn load(dir: &Path) -> Self {
         let file = dir.join("config.json");
-        match read_limited(&file) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-                let _ = fs::rename(&file, dir.join("config.broken.json"));
-                Self::default()
-            }),
-            Err(_) => Self::default(),
+        let read = read_limited(&file);
+        if read.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            return Self::default();
         }
+        read.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_else(|| {
+            let _ = fs::rename(&file, dir.join("config.broken.json"));
+            Self::default()
+        })
     }
 
     /// Like `load`, but the first start takes over the settings of UMTwallpaper, whose
@@ -214,6 +215,10 @@ mod tests {
         fs::write(dir.join("config.json"), "{ not json").unwrap();
         assert_eq!(Config::load(&dir), Config::default());
         assert!(dir.join("config.broken.json").exists());
+        let huge = vec![b' '; MAX_CONFIG_BYTES as usize + 1];
+        fs::write(dir.join("config.json"), &huge).unwrap();
+        assert_eq!(Config::load(&dir), Config::default());
+        assert!(!dir.join("config.json").exists(), "a file that cannot be read is not overwritten");
         fs::remove_dir_all(dir).unwrap();
     }
 

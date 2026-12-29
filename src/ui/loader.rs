@@ -7,7 +7,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_LITE, MFShutdown, MFStartup};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_THUMBNAILONLY,
@@ -36,10 +35,9 @@ impl Loader {
         let (requests, inbox) = channel::<PathBuf>();
         let (outbox, results) = channel();
         thread::spawn(move || {
-            // SAFETY: both start-ups are paired with their shutdown on this thread.
+            // SAFETY: COM is paired with its shutdown on this thread.
             unsafe {
                 let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-                let mf = MFStartup(MF_VERSION, MFSTARTUP_LITE);
                 for path in inbox {
                     // A decoder bug must cost one file, not every file after it.
                     let result = std::panic::catch_unwind(|| load(&path)).unwrap_or(Err(Problem::CannotOpen));
@@ -47,9 +45,6 @@ impl Loader {
                         break;
                     }
                     ctx.request_repaint();
-                }
-                if mf.is_ok() {
-                    let _ = MFShutdown();
                 }
                 if com.is_ok() {
                     CoUninitialize();

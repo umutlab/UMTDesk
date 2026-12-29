@@ -394,7 +394,6 @@ mod tests {
                 thumb: String::new(),
                 full: "x.jpg".into(),
                 source: String::new(),
-                size: (1, 1),
             })
             .collect();
         Page { items, more: true }

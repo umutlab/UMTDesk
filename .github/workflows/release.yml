@@ -11,15 +11,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo test --locked
-      - run: cargo build --release --locked
+      - run: rustup target add i686-pc-windows-msvc
+      - run: cargo test --locked --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
       - name: Package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/umtdesk.exe dist/UMTDesk.exe
-          $hash = (Get-FileHash dist/UMTDesk.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  UMTDesk.exe" | Out-File dist/SHA256SUMS.txt -Encoding ascii
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp installer\UMTDesk.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target/x86_64-pc-windows-msvc/release/umtdesk.exe dist/UMTDesk.exe
+          Get-ChildItem dist/*.exe | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Out-File dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -39,8 +42,8 @@ jobs:
           path: dist
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/UMTDesk.exe
+          subject-path: dist/*.exe
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/UMTDesk.exe dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "UMTDesk $TAG" --latest --generate-notes
+        run: gh release create "$TAG" dist/UMTDesk-Setup.exe dist/UMTDesk.exe dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "UMTDesk $TAG" --latest --generate-notes
