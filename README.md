@@ -17,11 +17,19 @@
 
 ## Kurulum
 
-[Son sürümden](https://github.com/umutlab/UMTDesk/releases/latest) `UMTDesk.exe` dosyasını indirip aç. Kurulum ve yönetici izni gerekmez. Windows 10 ve 11'de (64 bit) çalışır.
+[Son sürümden](https://github.com/umutlab/UMTDesk/releases/latest) `UMTDesk-Setup.exe` dosyasını indirip aç. Yönetici izni gerekmez. Yeni sürümü eskisinin üstüne kurabilirsin; ayarların kalır. Kaldırınca eski fare imleçlerin geri gelir. Kurmadan kullanmak istersen `UMTDesk.exe` tek başına da çalışır (64 bit).
 
 Program imzalı olmadığı için Windows ilk açılışta uyarı gösterebilir. Dosyayı `SHA256SUMS.txt` ile doğrulayabilirsin.
 
 UMTwallpaper kullanıyorsan ayarların ilk açılışta kendiliğinden gelir.
+
+### Eski bilgisayarlar
+
+Windows 10 ya da 11 gerekir; Windows 7 ve 8'de çalışmaz. Kurulum programı 32 ve 64 bit Windows için doğru sürümü kendi seçer.
+
+- **Ekran kartı sürücüsü:** Ayar penceresi OpenGL 2.0, duvar kâğıdı Direct3D 11 video desteği ister. Windows'un "Temel Görüntü Bağdaştırıcısı" yetmez; kartın kendi sürücüsünü kur.
+- **Windows N:** Videolar için Microsoft'un Medya Özellik Paketi gerekir. Diğer her şey onsuz çalışır.
+- **Yavaş bilgisayar:** Video yerine fotoğraf seç, videoyu 30 FPS ile sınırla ve Kar sayfasından karı kapat.
 
 ## Bilgisayarı yorar mı?
 
@@ -42,7 +50,9 @@ Kar iki ekrana yağarken bir işlemci çekirdeğinin yaklaşık %5–8'ini ve 20
 - **Mouse cursor:** turn a `.cur`, `.ani` or `.png` file into your cursor. Your old cursors are kept and come back with one click.
 - **Snow:** in winter it snows on your desktop. Snow settles on the taskbar, on top of windows and on the box you are typing in. Hold and drag it to make a snowball; dropped from high up, it bursts. Two stacked balls make a snowman and a third adds a scarf. Its head follows your pointer.
 
-Download `UMTDesk.exe` from the [latest release](https://github.com/umutlab/UMTDesk/releases/latest) and open it. There is nothing to install and no administrator rights are needed. It runs on 64-bit Windows 10 and 11. The program is not signed, so Windows may show a warning the first time; `SHA256SUMS.txt` lets you check the file.
+Download `UMTDesk-Setup.exe` from the [latest release](https://github.com/umutlab/UMTDesk/releases/latest) and open it. No administrator rights are needed. A new version installs over the old one and keeps your settings; uninstalling gives your old cursors back. `UMTDesk.exe` also runs on its own without installing (64-bit). The program is not signed, so Windows may show a warning the first time; `SHA256SUMS.txt` lets you check the file.
+
+**Older PCs:** Windows 10 or 11 is needed, not 7 or 8. Setup picks the 32-bit or 64-bit version for you. The settings window needs OpenGL 2.0 and wallpapers need Direct3D 11 video support, so install the graphics card's own driver; Windows' "Basic Display Adapter" is not enough. Windows N needs the Media Feature Pack for videos only. On a slow PC, use a photo instead of a video, limit videos to 30 FPS and turn the snow off.
 
 Snow stops on a screen that shows a full-screen game or film, and videos stop while the desktop is covered.
 
@@ -53,10 +63,12 @@ Only the Discover page uses the internet: wallhaven.cc for photos and GitHub for
 ### Build
 
 ```powershell
-cargo build --release
+rustup target add x86_64-pc-windows-msvc i686-pc-windows-msvc
+cargo build --release --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+iscc installer\UMTDesk.iss
 ```
 
-Needs Rust 1.92 or newer with the MSVC toolchain. The moving wallpapers and the snow pictures were made for this project.
+Needs Rust 1.92 or newer with the MSVC toolchain, and [Inno Setup 6](https://jrsoftware.org/isinfo.php) for `dist\UMTDesk-Setup.exe`. The moving wallpapers and the snow pictures were made for this project.
 
 ## Lisans · License
 
