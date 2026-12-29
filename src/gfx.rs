@@ -14,7 +14,8 @@ use windows::core::{Interface, Result};
 /// Everything shared by the player threads.
 pub struct Gfx {
     pub device: ID3D11Device,
-    pub manager: IMFDXGIDeviceManager,
+    /// `None` without Media Foundation; photos do not need it.
+    pub manager: Option<IMFDXGIDeviceManager>,
     context: ID3D11DeviceContext,
     video_device: ID3D11VideoDevice,
     video_context: ID3D11VideoContext,
@@ -71,9 +72,10 @@ impl Gfx {
 
             let mut token = 0;
             let mut manager = None;
-            MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-            let manager = manager.ok_or_else(missing)?;
-            manager.ResetDevice(&device, token)?;
+            if *crate::media::MEDIA_FOUNDATION {
+                MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
+                manager.as_ref().ok_or_else(missing)?.ResetDevice(&device, token)?;
+            }
 
             let dxgi: IDXGIDevice1 = device.cast()?;
             let factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;

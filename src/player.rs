@@ -17,7 +17,7 @@ const RESYNC: Duration = Duration::from_millis(250);
 /// Slightly under 1/30 s, so that 60 fps drops exactly every other frame.
 const LIMITED_FRAME: Duration = Duration::from_millis(29);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Target {
     pub hwnd: HWND,
     pub size: (u32, u32),
@@ -131,17 +131,21 @@ impl Shared {
     }
 }
 
+/// The caller owns the handle.
+pub fn precise_timer() -> windows::core::Result<HANDLE> {
+    // SAFETY: unnamed timer; falls back to a normal one before Windows 10 1803.
+    unsafe {
+        CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)
+            .or_else(|_| CreateWaitableTimerExW(None, None, 0, TIMER_ALL_ACCESS.0))
+    }
+}
+
 /// Sleeps precisely without raising the system-wide timer frequency.
 struct Timer(Event);
 
 impl Timer {
     fn new() -> Result<Self> {
-        // SAFETY: unnamed timer; falls back to a normal one before Windows 10 1803.
-        let handle = unsafe {
-            CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)
-                .or_else(|_| CreateWaitableTimerExW(None, None, 0, TIMER_ALL_ACCESS.0))?
-        };
-        Ok(Self(Event(handle)))
+        Ok(Self(Event(precise_timer()?)))
     }
 
     /// Returns early when `shared.wake` is signalled.

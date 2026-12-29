@@ -603,11 +603,8 @@ fn run(shared: &Shared) -> Result<()> {
         seed: std::process::id() ^ std::time::UNIX_EPOCH.elapsed().map_or(1, |t| t.subsec_nanos()),
     };
     let scout = Scout::start();
-    // SAFETY: an unnamed timer, closed when this function ends.
-    let timer = unsafe {
-        let access = TIMER_ALL_ACCESS.0;
-        Owned::new(CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, access)?)
-    };
+    // SAFETY: a new handle that nobody else owns, closed when this function ends.
+    let timer = unsafe { Owned::new(crate::player::precise_timer()?) };
     let (mut last, mut scanned) = (Instant::now(), None::<Instant>);
     let mut moving = false;
     let mut msg = MSG::default();

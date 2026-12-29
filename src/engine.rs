@@ -18,7 +18,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_LITE, MFShutdown, MFStartup};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
@@ -196,7 +195,6 @@ pub fn run() -> Result<()> {
     // SAFETY: process start-up on the main thread; every result is checked or optional.
     let hwnd = unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-        MFStartup(MF_VERSION, MFSTARTUP_LITE)?;
         CUSTOM.with(|c| {
             *c.borrow_mut() = (platform::reload_message(), RegisterWindowMessageW(w!("TaskbarCreated")));
         });
@@ -443,6 +441,9 @@ impl Engine {
             self.log("graphics device was reset");
             self.clear();
             self.sync();
+            if self.scenes.is_empty() {
+                restore_wallpaper();
+            }
             return;
         }
         for (path, scene) in &self.scenes {
@@ -558,7 +559,6 @@ impl Engine {
         // SAFETY: all players have ended.
         unsafe {
             let _ = DestroyWindow(self.hwnd);
-            let _ = MFShutdown();
         }
     }
 
@@ -578,12 +578,13 @@ impl Engine {
                 let id = PCWSTR(1 as *const u16);
                 data.hIcon = LoadIconW(Some(module.into()), id).unwrap_or_default();
             }
-            copy_wide(&mut data.szTip, "UMTDesk");
+            data.szTip = to_wide("UMTDesk");
             if let Some(text) = error {
-                data.uFlags |= NIF_INFO;
+                let flags = data.uFlags; // unaligned on 32-bit Windows
+                data.uFlags = flags | NIF_INFO;
                 data.dwInfoFlags = NIIF_WARNING;
-                copy_wide(&mut data.szInfoTitle, strings().cannot_play);
-                copy_wide(&mut data.szInfo, text);
+                data.szInfoTitle = to_wide(strings().cannot_play);
+                data.szInfo = to_wide(text);
             }
             let _ = Shell_NotifyIconW(action, &data);
         }
@@ -665,20 +666,21 @@ fn destroy(windows: &[HWND]) {
     }
 }
 
-/// Copies with truncation, always leaving a terminating NUL.
-fn copy_wide(out: &mut [u16], text: &str) {
-    let room = out.len() - 1;
+/// Truncates when needed and always leaves a terminating NUL. Returns an array, because the fields
+/// it is for are unaligned on 32-bit Windows.
+fn to_wide<const N: usize>(text: &str) -> [u16; N] {
+    let mut out = [0; N];
     let mut used = 0;
     for c in text.chars() {
         let mut units = [0; 2];
         let units = c.encode_utf16(&mut units);
-        if used + units.len() > room {
+        if used + units.len() >= N {
             break;
         }
         out[used..used + units.len()].copy_from_slice(units);
         used += units.len();
     }
-    out[used] = 0;
+    out
 }
 
 #[cfg(test)]
@@ -704,10 +706,7 @@ mod tests {
 
     #[test]
     fn wide_copy_truncates_without_splitting_characters() {
-        let mut buf = [7u16; 4];
-        copy_wide(&mut buf, "ab🌊");
-        assert_eq!(buf, [97, 98, 0, 7]);
-        copy_wide(&mut buf, "şğüı");
-        assert_eq!(buf[3], 0);
+        assert_eq!(to_wide::<4>("ab🌊"), [97, 98, 0, 0]);
+        assert_eq!(to_wide::<4>("şğüı")[3], 0);
     }
 }

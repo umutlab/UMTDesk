@@ -28,10 +28,11 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        Some("--quit") => platform::quit_engine(),
+        Some("--quit") => platform::quit(),
+        Some("--uninstall") => uninstall(),
         _ => {
             let Some(_lock) = platform::InstanceLock::take(w!(r"Local\UMTDeskUi")) else {
-                platform::focus_window(w!("UMTDesk"));
+                platform::focus_window();
                 return;
             };
             take_over();
@@ -39,12 +40,27 @@ fn main() {
                 let _ = platform::spawn_self(Some("--engine"));
             }
             if let Err(e) = ui::run() {
+                let text = format!("{}\n\n{e}", i18n::strings().no_window);
                 // SAFETY: strings outlive the modal call.
                 unsafe {
-                    MessageBoxW(None, &HSTRING::from(e.to_string()), w!("UMTDesk"), MB_ICONERROR);
+                    MessageBoxW(None, &HSTRING::from(text), w!("UMTDesk"), MB_ICONERROR);
                 }
             }
         }
+    }
+}
+
+/// Leaves Windows as it was: the installer removes the files after this.
+fn uninstall() {
+    platform::quit();
+    let _ = platform::set_autostart(false);
+    let dir = config::data_dir();
+    let mut config = config::Config::load(&dir);
+    if cursor::is_ours()
+        && let Some(saved) = config.cursor_backup.take()
+        && cursor::restore(&saved).is_ok()
+    {
+        let _ = config.save(&dir);
     }
 }
 

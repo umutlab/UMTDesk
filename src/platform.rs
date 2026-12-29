@@ -13,13 +13,18 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::Registry::*;
-use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::System::Threading::{
+    CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 pub const ENGINE_CLASS: PCWSTR = w!("UMTDeskEngine");
+/// The class is winit's, so that an Explorer window for a folder of the same name does not match.
+const UI_CLASS: PCWSTR = w!("Window Class");
+const UI_TITLE: PCWSTR = w!("UMTDesk");
 const RELOAD_MESSAGE: PCWSTR = w!("UMTDesk.Reload");
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const RUN_VALUE: PCWSTR = w!("UMTDesk");
@@ -74,25 +79,30 @@ fn post_to_engine(message: u32) -> bool {
     engine_window().is_some_and(|h| unsafe { PostMessageW(Some(h), message, WPARAM(0), LPARAM(0)).is_ok() })
 }
 
-pub fn quit_engine() {
-    post_to_engine(WM_CLOSE);
+/// Asks a window to close and waits until its process, and so its exe file, is free.
+fn close_and_wait(class: PCWSTR, title: PCWSTR) {
+    // SAFETY: static strings; the message carries no pointers; the process handle is closed here.
+    unsafe {
+        let Ok(hwnd) = FindWindowW(class, title) else { return };
+        let mut id = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut id));
+        let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, id) else { return };
+        if PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok() {
+            WaitForSingleObject(process, 5000);
+        }
+        let _ = CloseHandle(process);
+    }
+}
+
+/// Closes the settings window and the engine, for the installer.
+pub fn quit() {
+    close_and_wait(UI_CLASS, UI_TITLE);
+    close_and_wait(ENGINE_CLASS, PCWSTR::null());
 }
 
 /// Two engines would fight over the desktop, so a running UMTwallpaper is asked to close.
 pub fn quit_legacy_engine() {
-    // SAFETY: static class name; the message carries no pointers.
-    let find = || unsafe { FindWindowW(LEGACY_ENGINE_CLASS, None).ok() };
-    let Some(hwnd) = find() else { return };
-    // SAFETY: as above.
-    unsafe {
-        let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
-    }
-    for _ in 0..40 {
-        if find().is_none() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    close_and_wait(LEGACY_ENGINE_CLASS, PCWSTR::null());
 }
 
 /// Moves "start with Windows" over from UMTwallpaper.
@@ -204,11 +214,10 @@ pub fn pick_files(label: &str, extensions: &[&str]) -> Result<Vec<PathBuf>> {
 }
 
 /// Brings an already open settings window to the front.
-pub fn focus_window(title: PCWSTR) {
-    // SAFETY: static strings; a missing window is an error value. The class is winit's,
-    // so that an Explorer window for a folder of the same name does not match.
+pub fn focus_window() {
+    // SAFETY: static strings; a missing window is an error value.
     unsafe {
-        if let Ok(hwnd) = FindWindowW(w!("Window Class"), title) {
+        if let Ok(hwnd) = FindWindowW(UI_CLASS, UI_TITLE) {
             if IsIconic(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_RESTORE);
             }

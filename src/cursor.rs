@@ -13,13 +13,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 const KEY: PCWSTR = w!(r"Control Panel\Cursors");
+const SCHEME: &str = "UMTDesk";
 const SCHEME_SOURCE: PCWSTR = w!("Scheme Source");
 const MAX_FILE: u64 = 16 * 1024 * 1024;
 const MAX_PICTURE: u32 = 4096;
 /// Windows picks the closest one for the screen's scaling and the pointer size setting.
 const SIZES: [u32; 4] = [32, 48, 64, 96];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Role {
     Arrow,
     Hand,
@@ -363,6 +364,11 @@ pub fn apply(files: &BTreeMap<Role, PathBuf>) -> io::Result<()> {
     refresh()
 }
 
+/// Whether the cursors in use were set by `apply`.
+pub fn is_ours() -> bool {
+    read(KEY, "").is_some_and(|(_, scheme)| scheme == SCHEME)
+}
+
 pub fn restore(saved: &Snapshot) -> io::Result<()> {
     restore_at(KEY, saved)?;
     refresh()
@@ -432,7 +438,7 @@ fn apply_at(key: PCWSTR, files: &BTreeMap<Role, PathBuf>) -> io::Result<()> {
     for (role, path) in files {
         write(key, role.names().0, REG_EXPAND_SZ.0, &path.to_string_lossy())?;
     }
-    write(key, "", REG_SZ.0, "UMTDesk")?;
+    write(key, "", REG_SZ.0, SCHEME)?;
     set_source(key, Some(0))
 }
 

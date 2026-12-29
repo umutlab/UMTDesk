@@ -9,16 +9,19 @@ use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageFormat, ImageRead
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::core::{GUID, HSTRING, Interface};
+use windows::Win32::System::LibraryLoader::LoadLibraryW;
+use windows::core::{GUID, HSTRING, Interface, w};
 
 /// Refuse media whose decoded size could exhaust memory.
 const MAX_DIMENSION: u32 = 16_384;
-const MAX_DECODE_BYTES: u64 = 512 * 1024 * 1024;
+/// A 32-bit process has only 2 GB for everything.
+const MAX_DECODE_BYTES: u64 = if cfg!(target_pointer_width = "32") { 128 } else { 512 } * 1024 * 1024;
 /// Animations are kept on the GPU so that looping costs no CPU: small ones untouched,
 /// larger ones as NV12. Only what exceeds both budgets is decoded on every loop.
 const CACHE_BGRA_BYTES: usize = 64 * 1024 * 1024;
@@ -42,6 +45,17 @@ pub fn check_file(path: &Path) -> Result<MediaKind> {
 
 const FIRST_VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 const ALL_STREAMS: u32 = MF_SOURCE_READER_ALL_STREAMS.0 as u32;
+
+/// Starts Media Foundation for the process. `false` on Windows N without the Media Feature
+/// Pack: its DLLs are loaded late (see `build.rs`), and calling into a missing one would crash.
+pub static MEDIA_FOUNDATION: LazyLock<bool> = LazyLock::new(|| {
+    // SAFETY: static names; the libraries stay loaded.
+    unsafe {
+        LoadLibraryW(w!("mfplat.dll")).is_ok()
+            && LoadLibraryW(w!("mfreadwrite.dll")).is_ok()
+            && MFStartup(MF_VERSION, MFSTARTUP_LITE).is_ok()
+    }
+});
 
 struct VideoFormat {
     coded: (u32, u32),
@@ -70,14 +84,17 @@ pub struct Video {
 impl Video {
     /// `gfx` is `None` when only checking that the file is playable.
     pub fn open(path: &Path, gfx: Option<&Gfx>) -> Result<Self> {
+        if !*MEDIA_FOUNDATION {
+            return Err("videos need the Media Feature Pack of Windows".into());
+        }
         // SAFETY: Media Foundation is started for the process; pointers are checked.
         unsafe {
             let mut attributes = None;
             MFCreateAttributes(&mut attributes, 2)?;
             let attributes = attributes.ok_or("no attributes")?;
             attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
-            if let Some(gfx) = gfx {
-                attributes.SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &gfx.manager)?;
+            if let Some(manager) = gfx.and_then(|g| g.manager.as_ref()) {
+                attributes.SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, manager)?;
             }
             let reader = MFCreateSourceReaderFromURL(&HSTRING::from(path), &attributes)?;
             // Audio is never decoded.
@@ -600,7 +617,9 @@ mod tests {
         std::fs::write(&p, png).unwrap();
         let (a, b) = (probe(&p).unwrap_err().to_string(), load_photo(&p).unwrap_err().to_string());
         std::fs::remove_file(p).unwrap();
-        assert_eq!((a.as_str(), b.as_str()), ("picture is too large", "picture is too large"));
+        // The decoder itself refuses it first on 32-bit Windows.
+        let refused = ["picture is too large", "Memory limit exceeded"];
+        assert!(refused.contains(&a.as_str()) && refused.contains(&b.as_str()), "{a}, {b}");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Monitor enumeration with ids that survive reboots and re-plugging.
 
 use crate::geometry::Rect;
-use windows::Win32::Foundation::{LPARAM, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::EDD_GET_DEVICE_INTERFACE_NAME;
@@ -44,6 +44,21 @@ pub fn list() -> Vec<Monitor> {
     monitors
 }
 
+fn dpi(handle: HMONITOR) -> u32 {
+    let (mut dpi, mut same) = (96, 96);
+    // SAFETY: plain out parameters; on failure they keep the default.
+    unsafe {
+        let _ = GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
+    }
+    dpi
+}
+
+/// `GetDpiForWindow` would keep the program from starting before Windows 10 1607.
+pub fn dpi_at(hwnd: HWND) -> u32 {
+    // SAFETY: accepts any window and always finds a monitor.
+    dpi(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) })
+}
+
 fn describe(handle: HMONITOR) -> Option<Monitor> {
     let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
@@ -61,13 +76,8 @@ fn describe(handle: HMONITOR) -> Option<Monitor> {
             from_wide(&info.szDevice)
         }
     };
-    let (mut dpi, mut same) = (96, 96);
-    // SAFETY: plain out parameters; on failure they keep the default.
-    unsafe {
-        let _ = GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &mut dpi, &mut same);
-    }
     Some(Monitor {
-        dpi,
+        dpi: dpi(handle),
         id,
         rect: from_win(info.monitorInfo.rcMonitor),
         work: from_win(info.monitorInfo.rcWork),
